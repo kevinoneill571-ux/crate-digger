@@ -1,0 +1,7 @@
+{
+  "name": "crate-digger",
+  "productName": "Crate-Digger",
+  "version": "0.1.0",
+  "description": "Dig free sound archives for samples.",
+  "main": "main.js"
+}

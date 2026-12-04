@@ -1,0 +1,7 @@
+# Built output (rebuild with "Build Mac App.command" / "Install in Live.command")
+dist/
+# Electron itself: too big for GitHub; desktop/build-app.sh downloads it (checksum in vendor/SHASUMS256.txt)
+desktop/vendor/*.zip
+desktop/vendor/*.part
+.DS_Store
+.tools/

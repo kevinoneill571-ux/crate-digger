@@ -1,0 +1,37 @@
+CRATE-DIGGER (test version)
+
+Search free sound archives, listen, grab the parts you like, and export them as WAVs
+for your MPC, SD card or DAW.
+
+This copy is for Macs with Apple chips (M1 or newer).
+To check: Apple menu > About This Mac. It should say "Chip: Apple M..."
+
+
+INSTALLING
+
+1. Drag Crate-Digger into your Applications folder.
+2. Double-click it.
+3. The first time, your Mac will say it can't verify the app. That's normal for an app
+   that doesn't come from the App Store. Click Done (not Move to Trash), then:
+   - Open System Settings > Privacy & Security.
+   - Scroll down to the message about Crate-Digger and click Open Anyway.
+   - Enter your Mac password if asked, then click Open Anyway again.
+   You only have to do this once. After that it opens like any other app.
+
+
+USING IT
+
+- Type what you're looking for, like: dusty 1970s jazz piano chords
+- Press play on any result, or click its small waveform to play from that spot.
+- Click a result to open it. Drag the start and end bars to pick a section.
+  The space bar plays and pauses. Scroll over the waveform to zoom in and out.
+- Each result has a tag saying if it's OK to use in a beat you release.
+- Under the waveform you will see the key, scale and BPM of your selection.
+- "Add section to crate" collects sections; "Export" saves them all as WAVs.
+  "Export section" saves just one right away. The first export asks for a folder;
+  after that everything goes into that same folder. "Change..." picks another one.
+- Stem separation (in the sidebar) splits a section into vocals, drums, bass and the rest.
+  It needs the mix[flow] app installed on your Mac. Without it, everything else still works.
+- Optional: Settings has a spot for a free Freesound key, for even more loops and one-shots.
+
+Feedback welcome: what felt slow, confusing, or missing?

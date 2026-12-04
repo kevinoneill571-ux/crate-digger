@@ -1,0 +1,95 @@
+# Crate-Digger
+
+Search free sound archives, listen to what turns up, grab the parts you like, and export them as WAV files ready for your MPC, SD card or DAW.
+
+## Starting it
+
+1. Double-click **Start Crate-Digger.command**.
+   - The first time, macOS may say it can't check the file. If so, right-click it, choose **Open**, then **Open** again.
+2. A small Terminal window opens and Crate-Digger opens in Google Chrome.
+3. Leave the Terminal window open while you dig. Close it when you're done.
+
+Exports are plain WAV files, saved straight into your **export folder**, with no new folder made each time. The first time you export, you pick that folder (the window starts in your Music folder). After that, every export goes there without asking, in every version of Crate-Digger (browser, Mac app and Live device). Press **Change…** in the Export window to pick a different one. The folder is remembered in `~/Library/Application Support/Crate-Digger/settings.json`. A file that's already there is never overwritten: the new one gets `-2`, `-3`... added to its name. `credits.txt` is added to with each export, not replaced. Crate-Digger's background helper does the saving (`saving.rb` for the browser version, `live/save-host.js` for the Mac app and Live device).
+
+## Using it
+
+1. **Search** in plain words, like `dusty 1970s jazz piano chords`.
+2. Every result shows its title, source, a small waveform and its length. A small tag says whether you can use it in a beat you release: **OK to release**, **OK with credit**, **Non-commercial** (fine for practice, ask the artist before releasing) or **License unclear**. Hover over the tag for details. Press **play** to hear it, or click the small waveform to play from that spot. Results with no playable audio are left out.
+3. **Click a result** to open its trim panel underneath. Short sounds start with the whole clip selected.
+4. The trim panel works like trimming on an MPC. You see the whole waveform. Drag the **start bar** (tab at the top) and **end bar** (tab at the bottom), or fine-tune with the « ‹ › » buttons (0.1 s and 0.01 s steps). **Zoom** in on the start or end for precision, and click anywhere on the waveform to listen from there. **Play from start** plays the selection, and **Play end** plays just the last second up to the end point. The **space bar** plays and pauses: press it to play the selection, again to pause, and again to carry on from where you paused. Scroll up or down over the waveform to zoom, or sideways (or Shift + scroll) to move along it. Then **Add section to crate**, or **Export section** to save just that one right away. Exports are cut exactly at your points.
+   - Under the buttons, Crate-Digger shows the **key and scale** of your selection (major, natural minor, harmonic minor, melodic minor, the modes like Dorian or Mixolydian, pentatonic or blues), the notes in it, and the **BPM** at the original speed (with half and double time). A badge says how sure it is. On busy or jazzy music it can be off, so treat it as a strong hint and trust your ears. If there is no steady beat, it says so.
+5. **Stem separation**: sounds in your crate can go straight to stem separation, with nothing exported first. Open **Stem separation** in the sidebar (or **Separate stems…** under your crate). The **From your crate** list has a **Separate** button for each sound, plus **Add all**. **Separate all** runs them one after another, and **Export all stems** saves every ticked stem in one go. You can also press **Separate stems** in the trim panel to send just your selection. For each section, pick a model, press **Separate**, then play each stem and tick the ones you want. **Export** them, or add them to your crate. Stem files keep the section's usual name with a stem tag after the title, like `01_jazz-piano_STEM-drums_0m10s-0m14s.wav`. See [Stem separation](#stem-separation) below.
+6. **Export**: pick the format and press **Export**. The files go straight into your export folder (see above). A single file has no number in front of its name. Exporting several at once numbers them `01_`, `02_`...
+
+## As a Mac app
+
+Crate-Digger also comes as a normal Mac app, `dist/Crate-Digger.app`. It has its own window and icon, and needs no Chrome, Terminal or Live.
+
+- **Install it:** drag `Crate-Digger.app` into your Applications folder.
+- **Share it:** send `dist/Crate-Digger-mac.zip` (about 130 MB, so use AirDrop, Google Drive or Dropbox). It includes `Read me first.txt`, with install steps. This build is for Macs with Apple chips (M1 or newer).
+- **First launch on another Mac:** the Mac will say it can't verify the app, because it isn't from the App Store or a paid Apple developer account. Go to **System Settings › Privacy & Security** and click **Open Anyway**. This is only needed once.
+- **After changing the app:** double-click **Build Mac App.command** to rebuild the app, install it in Applications (the Desktop shortcut opens it) and remake the zip for sharing.
+
+The app is built with Electron (v45.6.1, downloaded once into `desktop/vendor`). `desktop/main.js` opens the window, and `desktop/build-app.sh` does the packaging.
+
+## In Ableton Live (Max for Live)
+
+Crate-Digger also runs as a Max for Live audio effect, so you can dig without leaving Live.
+
+1. Double-click **Install in Live.command**. It puts the device in your User Library. Run it again whenever Crate-Digger changes.
+2. In Live's browser, go to **User Library › Presets › Audio Effects › Max Audio Effect › Crate-Digger** and drag **Crate-Digger** onto an **audio track**. Audio passes through it unchanged.
+3. Click **Open Crate-Digger** on the device. A big window with the app opens. (**Open in Chrome** opens the same app in Chrome, still connected to Live.)
+4. Dig as usual. You'll now see **→ Live** on short sounds, **Send to Live** under Grab section, and **Send N to Live** in the crate. Each one puts the sound on the device's track:
+   - **Session**: in the next empty clip slot. A new scene is added if they're all full.
+   - **Arrangement**: at the playhead.
+   You choose between the two in the crate column.
+5. Sent files are saved in **Music › Crate-Digger › Sent to Live**, in a folder named after your search. Use **File › Collect All and Save** in Live to copy them into your project.
+
+You need Live 12.0.5 or newer: older versions can't make clips from a device. Use one Crate-Digger device per Set. Max's window for the device is **Max Console**: if something goes wrong, the messages show up there.
+
+## Stem separation
+
+Stem separation uses the **mix[flow]** app's engine (Demucs), so mix[flow] must be installed on the Mac and have separated at least one track (that sets its engine up). Crate-Digger runs that engine in the background. mix[flow] itself doesn't need to be open. On a Mac without mix[flow], the Stem separation screen says so and the rest of Crate-Digger works as usual.
+
+The models are the same three mix[flow] offers:
+- **Best quality · 4 stems** (vocals, drums, bass, other): about 3× faster than real time.
+- **Fast · 4 stems**: about 9× faster.
+- **6 stems** (adds guitar and piano).
+
+The first time you use a model it downloads it (a few hundred MB). Stems that come out almost silent start unticked. Stem files are kept in a temporary folder only until you remove them or quit, so export the ones you want to keep.
+
+## Where samples came from
+
+Any sound can be added and exported. If you tick **Include credits.txt** when exporting, the file lists each sample's source page and the license the uploader gave (if any). That's handy if you ever need to clear a sample before releasing a beat.
+
+## Sources
+
+Crate-Digger searches **Internet Archive**, **Wikimedia Commons** and **Openverse** without any account. Openverse brings in full songs by independent artists from **Jamendo**, plus sounds from **Freesound**. You can switch each source on or off in the sidebar after a search.
+
+Jamendo doesn't let web pages read its files directly, so Crate-Digger fetches them through itself on your Mac (the `/proxy` address). It only does this for Jamendo. Most Jamendo songs are **Non-commercial**, so check the tag before you release a beat that uses one.
+
+## Freesound (optional)
+
+Openverse already includes Freesound sounds. A free Freesound key gets you Freesound's own search, which finds more. To add it, make a free account at freesound.org, get an API key at freesound.org/apiv2/apply, and paste it into **Settings**. Freesound gives apps a good-quality MP3 copy of each sound, not the original file.
+
+## Where things live (for your friend)
+
+- `index.html` is the page.
+- `img/logo.svg` is the logo on the home page (a drawing you can edit in any SVG editor).
+- `style.css` holds the colors and layout.
+- `js/sources.js` searches Internet Archive, Wikimedia Commons, Openverse and Freesound.
+- `js/waveform.js` loads and draws waveforms, and lines up exact cuts on long MP3s.
+- `js/analysis.js` works out the key, scale and BPM.
+- `js/stems.js` draws the Stem separation screen. `stems.rb` (browser version) and `live/stems-host.js` (Live device and Mac app) run mix[flow]'s engine.
+- `js/export.js` cuts sections and writes WAV files.
+- `js/app.js` draws the screens and handles the buttons.
+- `live/build-device.rb` writes the Max for Live device (`Crate-Digger.amxd`) and installs it with a copy of the app.
+- `live/crate-digger-helper.js` runs inside the device (Node for Max). It serves the app on `127.0.0.1:8418` and saves the WAVs you send.
+- `live/crate-digger-live.js` runs in the device's `[js]` object and uses the Live API (`create_audio_clip`) to place clips.
+
+It's plain HTML and JavaScript, with no build step and nothing to install. The launcher runs `server.rb` with the Ruby that comes with macOS, serving the files on `localhost:8417` with caching turned off, so a normal reload always picks up code changes.
+
+## No sound?
+
+1. Open **Settings** and press **Play test beep**. No beep means it's your Mac's volume, the output device, or a muted Chrome tab (right-click the tab and choose **Unmute site**).
+2. A beep but no music: look at the small message under the result's title. It says whether the sound is loading, blocked, or broken at the source.
