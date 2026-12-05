@@ -35,7 +35,9 @@ async function withFallback(q, minResults, run) {
   let all = [], seen = new Set(), lastKey = '';
   for (const [words, joiner] of attempts) {
     const key = words.join(' ') + joiner;
-    if (key === lastKey || (joiner === 'OR' && words.length < 2)) continue;
+    // Spoken word searches are usually names ("martin luther king"), where any-word
+    // matches bring up the wrong people, so those never loosen to any-word.
+    if (key === lastKey || (joiner === 'OR' && (words.length < 2 || q.speech))) continue;
     lastKey = key;
     for (const r of await run(words, joiner)) if (!seen.has(r.id)) { seen.add(r.id); all.push(r); }
     if (all.length >= minResults) break;
@@ -68,6 +70,25 @@ async function getJSON(url, tries = 2) {
   throw lastErr;
 }
 
+// ---------- Spoken word mode ----------
+// With "Spoken word & speeches" ticked, each source looks only for talking: speeches,
+// interviews, sermons, lectures, poetry, old radio. (q.speech is set by the search.)
+//
+// Internet Archive: things tagged as spoken, or in its old-time radio and poetry
+// collections. Its station-recording, podcast and audiobook collections are left out:
+// they're mostly hour-long broadcasts or book readings, which bury the speeches.
+const IA_SPEECH = '-collection:radioprograms AND -collection:podcasts AND -collection:librivoxaudio AND ' +
+  '(subject:(speech OR speeches OR "spoken word" OR lecture OR interview OR sermon OR oration OR address OR ' +
+  '"old time radio" OR poetry OR "oral history") OR collection:(oldtimeradio OR audio_bookspoetry))';
+// Wikimedia Commons: its "Audio files of speeches" category first, then your words
+// together with each of these (one small search each, run side by side; Commons drops
+// your words if they're combined with an "OR" list). Readings of Wikipedia articles and
+// one-word pronunciation clips (En-us-hello.ogg, LL-...) are left out.
+const WM_SPEECH_CAT = 'deepcat:"Audio files of speeches"';
+const WM_SPEECH_KINDS = ['speech', 'address', 'interview', 'sermon', 'lecture', 'poem'];
+const WM_SPEECH_SKIP = ' -incategory:"Spoken Wikipedia" -intitle:LL-';
+const isPronunciation = (title) => /^File:(LL-|[A-Z][a-z]{1,2}(-[a-z]{2,3})?-)/.test(title);
+
 // ---------- Internet Archive ----------
 const InternetArchive = {
   id: 'ia', name: 'Internet Archive', needsKey: false,
@@ -78,6 +99,7 @@ const InternetArchive = {
       const w = words.map((x) => x.replace(/[^a-z0-9-]/g, '')).filter(Boolean).join(' ' + joiner + ' ');
       let query = 'mediatype:audio AND -collection:etree';
       if (w) query = `(title:(${w}) OR subject:(${w})) AND ` + query;
+      if (q.speech) query += ' AND ' + IA_SPEECH;
       if (q.yearFrom) query += ` AND year:[${q.yearFrom} TO ${q.yearTo}]`;
       const url = 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent(query) +
         ['identifier', 'title', 'year', 'licenseurl', 'creator'].map((f) => '&fl[]=' + f).join('') +
@@ -129,17 +151,29 @@ function parseLength(v) {
 const WikimediaCommons = {
   id: 'wm', name: 'Wikimedia Commons', needsKey: false,
   async search(q, limit = 20) {
-    const run = async (words, joiner) => {
+    const run = async (words, joiner, extra = '') => {
       const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*' +
         '&generator=search&gsrnamespace=6&gsrlimit=' + limit +
-        '&gsrsearch=' + encodeURIComponent('filetype:audio ' + words.join(joiner === 'OR' ? ' OR ' : ' ')) +
+        '&gsrsearch=' + encodeURIComponent('filetype:audio ' + (joiner === 'OR' && words.length > 1 ? '(' + words.join(' OR ') + ')' : words.join(' ')) + extra) +
         '&prop=imageinfo&iiprop=url|size|mime|extmetadata' +
         '&iiextmetadatafilter=LicenseShortName|Artist|DateTimeOriginal|ObjectName';
       const data = await getJSON(url);
       return Object.values((data.query && data.query.pages) || {}).sort((a, b) => a.index - b.index)
         .map((p) => Object.assign(p, { id: p.pageid }));
     };
-    const pages = await withFallback(q, 5, run);
+    let pages;
+    if (q.speech) {
+      // The speeches category first; if that's thin, add files named as speeches.
+      pages = await withFallback(q, 5, (w, j) => run(w, j, ' ' + WM_SPEECH_CAT));
+      if (pages.length < 8) {
+        const seen = new Set(pages.map((p) => p.id));
+        const lists = await Promise.all(WM_SPEECH_KINDS.map((k) =>
+          withFallback(q, 3, (w, j) => run(w, j, ' ' + k + WM_SPEECH_SKIP)).catch(() => [])));
+        // Take them in turns, so one kind (say, sermons) doesn't crowd out the rest.
+        for (let i = 0; i < limit; i++) for (const l of lists) if (l[i] && !seen.has(l[i].id)) { seen.add(l[i].id); pages.push(l[i]); }
+      }
+      pages = pages.filter((p) => !isPronunciation(p.title));
+    } else pages = await withFallback(q, 5, run);
     return pages.slice(0, limit).filter((p) => p.imageinfo && p.imageinfo[0]).map((p) => {
       const info = p.imageinfo[0], meta = info.extmetadata || {};
       const strip = (h) => String(h || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -169,6 +203,7 @@ const Freesound = {
     if (!key) return [];
     // Freesound's own tags include feel words like "dusty", so keep the full search here.
     const url = 'https://freesound.org/apiv2/search/text/?query=' + encodeURIComponent(q.words.join(' ')) +
+      (q.speech ? '&filter=' + encodeURIComponent('tag:(speech OR speaking OR spoken OR voice OR talk OR interview OR speeches)') : '') +
       '&page_size=' + limit + '&fields=id,name,username,duration,license,previews,url,created' +
       '&token=' + encodeURIComponent(key);
     const data = await getJSON(url, 1);
@@ -198,8 +233,11 @@ const Openverse = {
   id: "ov", name: "Openverse", needsKey: false,
   async search(q, limit = 20, key) {
     // With a Freesound key, Freesound has its own source, so only add Jamendo here.
-    const from = key ? "jamendo" : "jamendo,freesound";
+    // Jamendo is all music, so spoken word searches only look in Freesound.
+    if (q.speech && key) return [];
+    const from = q.speech ? "freesound" : key ? "jamendo" : "jamendo,freesound";
     const run = async (words, joiner) => {
+      if (q.speech) words = words.concat("speech");
       const url = "https://api.openverse.org/v1/audio/?q=" + encodeURIComponent(words.join(joiner === "OR" ? " | " : " ")) +
         "&source=" + from + "&page_size=" + limit + "&mature=false";
       return (await getJSON(url)).results || [];

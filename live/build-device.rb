@@ -36,15 +36,19 @@ def patcher(rect, boxes, lines, extra = {})
     'subpatcher_template' => '', 'boxes' => boxes, 'lines' => lines }.merge(extra)
 end
 
-# The big floating window with the app in it.
+# The big floating window with the app in it. crate-digger-window.js keeps the app
+# filling the window at any size (Live's full screen mode opens it full screen).
 window = patcher([60.0, 60.0, 1280.0, 820.0], [
   obj('w-in1', 'inlet', 0, 1, [20.0, 20.0, 30.0, 30.0], { 'comment' => 'open' }),
   obj('w-in2', 'inlet', 0, 1, [200.0, 20.0, 30.0, 30.0], { 'comment' => 'url' }),
-  msg('w-front', 'front', [20.0, 60.0, 40.0, 20.0]),
-  obj('w-this', 'thispatcher', 1, 2, [20.0, 90.0, 70.0, 20.0], { 'save' => ['#N', 'thispatcher', ';', '#Q', 'end', ';'] }),
+  obj('w-t', 't b b', 1, 2, [20.0, 50.0, 40.0, 20.0]),
+  msg('w-front', 'front', [20.0, 80.0, 40.0, 20.0]),
+  obj('w-fit', 'js crate-digger-window.js', 1, 0, [120.0, 80.0, 150.0, 20.0]),
+  obj('w-this', 'thispatcher', 1, 2, [20.0, 110.0, 70.0, 20.0], { 'save' => ['#N', 'thispatcher', ';', '#Q', 'end', ';'] }),
   box('w-web', 'jweb', [0.0, 0.0, 1280.0, 820.0], { 'numinlets' => 1, 'numoutlets' => 1, 'outlettype' => [''],
-    'presentation' => 1, 'presentation_rect' => [0.0, 0.0, 1280.0, 820.0], 'rendermode' => 0, 'url' => '' })
-], [line('w-in1', 0, 'w-front', 0), line('w-front', 0, 'w-this', 0), line('w-in2', 0, 'w-web', 0)],
+    'presentation' => 1, 'presentation_rect' => [0.0, 0.0, 1280.0, 820.0], 'rendermode' => 0, 'url' => '', 'varname' => 'web' })
+], [line('w-in1', 0, 'w-t', 0), line('w-t', 1, 'w-front', 0), line('w-t', 0, 'w-fit', 0),
+    line('w-front', 0, 'w-this', 0), line('w-in2', 0, 'w-web', 0)],
   { 'openinpresentation' => 1, 'toolbarvisible' => 0, 'statusbarvisible' => 0, 'enablehscroll' => 0, 'enablevscroll' => 0 })
 
 live_text = lambda do |id, label, rect, prect|
@@ -100,7 +104,7 @@ amxd = 'ampf'.b + [4].pack('V') + 'aaaa'.b + 'meta'.b + [4].pack('V') + [0].pack
 FileUtils.rm_rf(DEST)
 FileUtils.mkdir_p(File.join(DEST, 'app', 'js'))
 File.binwrite(File.join(DEST, 'Crate-Digger.amxd'), amxd)
-%w[crate-digger-helper.js crate-digger-live.js stems-host.js save-host.js].each { |f| FileUtils.cp(File.join(HERE, f), DEST) }
+%w[crate-digger-helper.js crate-digger-live.js crate-digger-window.js stems-host.js save-host.js].each { |f| FileUtils.cp(File.join(HERE, f), DEST) }
 %w[index.html style.css].each { |f| FileUtils.cp(File.join(PROJECT, f), File.join(DEST, 'app')) }
 Dir[File.join(PROJECT, 'js', '*.js')].each { |f| FileUtils.cp(f, File.join(DEST, 'app', 'js')) }
 FileUtils.mkdir_p(File.join(DEST, 'app', 'img'))

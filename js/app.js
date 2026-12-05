@@ -6,6 +6,7 @@ const SHORT_SAMPLE_SECONDS = 30;
 const state = {
   screen: 'search',            // search | results | done
   query: '',
+  speech: false,               // "Spoken word & speeches": search for talking, not music
   loading: false,
   errors: [],                  // messages about sources that didn't answer
   finds: [],
@@ -60,6 +61,7 @@ async function dig() {
   if (!state.folder) state.folder = safeName(text, 60);
   render();
   const q = parseQuery(text);
+  q.speech = state.speech;
   const active = SOURCES.filter((s) => !s.needsKey || state.freesoundKey);
   const lists = await Promise.all(active.map((s) =>
     s.search(q, 20, state.freesoundKey).catch((e) => { state.errors.push(s.name + ' didn\'t answer (' + e.message + ').'); return []; })));
@@ -433,7 +435,13 @@ function topbar() {
       <label class="sr" for="q2">Search</label>
       <span class="searchicon" aria-hidden="true">${ICON.search}</span>
       <input id="q2" name="q" type="text" value="${esc(state.query)}" placeholder="Search free archives" autocomplete="off">
-      <button class="primary">Dig</button></form></header>`;
+      <button class="primary">Dig</button></form>${speechToggle()}</header>`;
+}
+
+// Tick to look for speeches, interviews, sermons, poetry and old radio instead of music.
+function speechToggle() {
+  return `<label class="check speechtoggle" title="Search for talking (speeches, interviews, sermons, lectures, poetry, old radio) instead of music">
+    <input type="checkbox" data-act="speech" ${state.speech ? 'checked' : ''}><span>Spoken word &amp; speeches</span></label>`;
 }
 
 function searchScreen() {
@@ -445,7 +453,7 @@ function searchScreen() {
       <input id="q1" name="q" type="text" value="${esc(state.query)}" placeholder="dusty 1970s jazz piano chords" autocomplete="off" autofocus>
       <button class="primary">Dig</button>
     </form>
-    <button class="chip homeadd" data-act="local-add">Or add your own files</button>
+    <div class="homeopts">${speechToggle()}<button class="chip" data-act="local-add">Or add your own files</button></div>
   </main>`;
 }
 
@@ -560,7 +568,7 @@ function resultsScreen() {
   return `<div class="results">
     <main class="list">
       ${mine}
-      ${state.query || !state.mine.length ? `<div class="listhead"><h1 data-findcount>${state.loading ? 'Digging' : !state.query ? 'No search yet' : visible.length + ' finds'}</h1>${state.query ? `<span class="muted">for “${esc(state.query)}”</span>` : ''}</div>` : ''}
+      ${state.query || !state.mine.length ? `<div class="listhead"><h1 data-findcount>${state.loading ? 'Digging' : !state.query ? 'No search yet' : visible.length + ' finds'}</h1>${state.query ? `<span class="muted">for “${esc(state.query)}”${state.speech ? ' · spoken word' : ''}</span>` : ''}</div>` : ''}
       ${state.errors.map((e) => `<p class="warn">${esc(e)}</p>`).join('')}
       ${body}
     </main>
@@ -837,6 +845,7 @@ app.addEventListener('input', (e) => {
 app.addEventListener('change', (e) => {
   const t = e.target, act = t.dataset.act;
   if (act && act.startsWith('stem')) stemsChange(t);
+  if (act === 'speech') { state.speech = t.checked; if (state.screen === 'results' && state.query.trim()) dig(); else render(); }
   if (act === 'source') { state.sourceOn[t.dataset.id] = t.checked; render(); }
   if (act === 'format') state.format = t.value;
   if (act === 'credits') state.credits = t.checked;
