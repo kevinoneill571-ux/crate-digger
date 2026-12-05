@@ -5,3 +5,4 @@ desktop/vendor/*.zip
 desktop/vendor/*.part
 .DS_Store
 .tools/
+build/

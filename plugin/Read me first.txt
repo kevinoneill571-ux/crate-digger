@@ -1,0 +1,28 @@
+Crate-Digger plugin (VST3 and Audio Unit)
+=========================================
+
+Crate-Digger as a plugin for any DAW: Ableton Live, Logic, FL Studio, Bitwig,
+Reaper, Studio One and others. It's an audio effect that leaves the sound
+untouched; everything happens in its window.
+
+Needs: a Mac with an Apple chip (M1 or newer), and the Crate-Digger Mac app
+installed in Applications (the plugin runs on it behind the scenes).
+
+Install
+1. Put Crate-Digger.vst3 in:      your home folder › Library › Audio › Plug-Ins › VST3
+   Put Crate-Digger.component in: your home folder › Library › Audio › Plug-Ins › Components
+   (In Finder, press Shift-Command-G and paste ~/Library/Audio/Plug-Ins to get there.)
+2. Restart your DAW, and rescan plug-ins if it asks.
+3. The first time, your Mac may say it can't check the plugin, because it isn't from a
+   paid Apple developer account. Go to System Settings › Privacy & Security and click
+   Open Anyway, then load it again.
+
+Use
+- Put Crate-Digger on any audio track and open its window.
+- Dig, listen, grab sections, separate stems and export, the same as the Mac app.
+- "Send to DAW" puts a sound in the strip at the bottom of the window. Drag it from
+  there into a track. The WAV is also saved in Music › Crate-Digger › Sent to DAW.
+
+License
+Crate-Digger is free software under the GNU AGPLv3 (see "License (AGPLv3).md").
+It's built with JUCE. The source code is at github.com/kevinoneill571-ux/crate-digger.

@@ -29,7 +29,8 @@ const state = {
   credits: true,
   settingsOpen: false,
   freesoundKey: localStorage.getItem('freesoundKey') || '',
-  live: false,                 // true when running inside the Max for Live device
+  live: false,                 // true inside the Max for Live device or the VST3/AU plugin
+  host: 'live',                // 'live' (Max for Live device) or 'plugin' (VST3/AU in any DAW)
   liveWhere: localStorage.getItem('liveWhere') || 'session' // session | arrangement
 };
 
@@ -548,7 +549,7 @@ function grabPanel(f) {
       <button class="secondary" data-act="play-end" data-id="${id}">${ICON.play} Play end</button>
       <button class="secondary" data-act="stop" data-id="${id}">Stop</button>
       <button class="secondary push" data-act="separate" data-id="${id}" title="Split this section into vocals, drums, bass and the rest, with mix[flow]">Separate stems</button>
-      ${state.live ? `<button class="secondary" data-act="live-section" data-id="${id}">Send to Live</button>` : ''}
+      ${state.live ? `<button class="secondary" data-act="live-section" data-id="${id}">Send to ${dawName()}</button>` : ''}
       <button class="secondary" data-act="export-one" data-id="${id}">Export section</button>
       ${f.local ? `<button class="secondary" data-act="add-whole" data-id="${id}">${state.crate.some((c) => c.findId === f.id && c.whole) ? '✓ Whole file in crate' : 'Add whole file'}</button>` : ''}
       <button class="primary" data-act="add-section" data-id="${id}">Add section to crate</button>
@@ -591,9 +592,16 @@ function crateColumn() {
   </aside>`;
 }
 
-// ---------- Send to Live (only inside the Max for Live device) ----------
+// ---------- Send to Live / your DAW (only inside the Live device or the plugin) ----------
+// In the Live device, sounds become clips on its track. In the VST3/AU plugin, they go
+// into the strip at the bottom of the plugin window, to drag into any track.
+const dawName = () => (state.host === 'plugin' ? 'DAW' : 'Live');
 function liveBox() {
   const n = state.crate.length;
+  if (state.host === 'plugin') return `<div class="livebox">
+    <p class="muted small">Send to DAW puts sounds in the strip at the bottom of this window. Drag them from there into any track.</p>
+    ${n ? `<button class="secondary wide" data-act="live-all">Send ${n} to DAW</button>` : ''}
+  </div>`;
   return `<div class="livebox">
     <label class="field small">Send to Live puts clips
       <select data-act="live-where">
@@ -604,9 +612,10 @@ function liveBox() {
   </div>`;
 }
 
-// Cut the sound, hand the WAV to the device's helper, and say where Live put it.
+// Cut the sound, hand the WAV to the helper, and say where it went. In the plugin, the
+// plugin window is told about the file so it can offer it for dragging.
 async function sendToLive(item, i) {
-  toast('Sending “' + item.title + '” to Live…');
+  toast('Sending “' + item.title + '” to ' + dawName() + '…');
   try {
     const { wav } = await renderSection(item, FORMATS[state.format]);
     const name = fileName(i || 0, item).replace(/^\d+_/, '');
@@ -614,10 +623,11 @@ async function sendToLive(item, i) {
     const qs = new URLSearchParams({ name, clip, where: state.liveWhere, folder: safeName(state.query || 'crate-digger', 60) });
     const res = await fetch('/api/send?' + qs, { method: 'POST', body: wav });
     const r = await res.json().catch(() => ({ ok: false, message: 'The device didn\'t answer (HTTP ' + res.status + ').' }));
-    toast(r.ok ? '✓ ' + item.title + ': ' + r.message : 'Not sent to Live: ' + r.message, 6000);
+    if (r.ok && r.file && state.host === 'plugin' && window.__JUCE__ && window.__JUCE__.backend) window.__JUCE__.backend.emitEvent('crateDiggerDrag', { file: r.file, name: clip });
+    toast(r.ok ? '✓ ' + item.title + ': ' + r.message : 'Not sent to ' + dawName() + ': ' + r.message, 6000);
     return r.ok;
   } catch (e) {
-    toast('Not sent to Live: ' + (e.message || String(e)), 6000);
+    toast('Not sent to ' + dawName() + ': ' + (e.message || String(e)), 6000);
     return false;
   }
 }
@@ -625,7 +635,7 @@ async function sendAllToLive() {
   const items = state.crate.slice();
   let ok = 0;
   for (let i = 0; i < items.length; i++) if (await sendToLive(items[i], i)) ok++;
-  if (ok === items.length) toast('✓ Sent ' + ok + ' to Live');
+  if (ok === items.length) toast('✓ Sent ' + ok + ' to ' + dawName() + (state.host === 'plugin' ? '. Drag them from the strip below.' : ''));
 }
 
 function exportDialog() {
@@ -863,8 +873,9 @@ app.addEventListener('change', (e) => {
 
 render();
 
-// Inside the Max for Live device, its helper answers /api/live, and the Send to Live buttons appear.
-fetch('/api/live').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.live) { state.live = true; render(); } }).catch(() => {});
+// Inside the Max for Live device or the plugin, the helper answers /api/live, and the
+// Send to Live (or Send to DAW) buttons appear.
+fetch('/api/live').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.live) { state.live = true; state.host = j.host || 'live'; render(); } }).catch(() => {});
 
 // Scroll wheel on the trim waveform: scroll up/down to zoom in/out around the mouse,
 // scroll sideways (or hold Shift) to move along the record. Trackpad pinch zooms too.

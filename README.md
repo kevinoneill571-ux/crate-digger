@@ -49,6 +49,21 @@ Crate-Digger also runs as a Max for Live audio effect, so you can dig without le
 
 You need Live 12.0.5 or newer: older versions can't make clips from a device. Use one Crate-Digger device per Set. Max's window for the device is **Max Console**: if something goes wrong, the messages show up there.
 
+## As a VST3 or Audio Unit plugin (any DAW)
+
+Crate-Digger also comes as a plugin, for Live, Logic, FL Studio, Bitwig, Reaper, Studio One and other DAWs. It's an audio effect that leaves the sound untouched. Everything happens in its window.
+
+1. It needs the Mac app installed in Applications, because the plugin runs on it behind the scenes.
+2. Put Crate-Digger on any audio track and open its window. Drag the window's corner to resize it.
+3. Dig as usual. **Send to DAW** puts the sound in the gold strip at the bottom of the window. Drag it from there into any track. Sounds you send within a few seconds of each other are dragged together.
+4. Sent files are saved in **Music › Crate-Digger › Sent to DAW**, in a folder named after your search.
+
+- **Install it:** run `plugin/build-plugin.sh`. It builds both plugins and installs them in `~/Library/Audio/Plug-Ins` (VST3 and Components). Then restart your DAW.
+- **Share it:** send `dist/Crate-Digger-plugins.zip`. It includes `Read me first.txt`, with install steps. Other Macs also need the Crate-Digger Mac app.
+- **Building it** needs Apple's command line tools (`xcode-select --install`), plus CMake and JUCE 9.0.6 in `.tools/`. The script says how to get them if they're missing. The first build takes a few minutes.
+
+The plugin is built with [JUCE](https://juce.com) under the AGPLv3 license, so Crate-Digger is AGPLv3 too (see `LICENSE.md`). If you share it, share the source with it, for example by linking this GitHub repo.
+
 ## Stem separation
 
 Stem separation uses the **mix[flow]** app's engine (Demucs), so mix[flow] must be installed on the Mac and have separated at least one track (that sets its engine up). Crate-Digger runs that engine in the background. mix[flow] itself doesn't need to be open. On a Mac without mix[flow], the Stem separation screen says so and the rest of Crate-Digger works as usual.
@@ -88,6 +103,7 @@ Openverse already includes Freesound sounds. A free Freesound key gets you Frees
 - `live/build-device.rb` writes the Max for Live device (`Crate-Digger.amxd`) and installs it with a copy of the app.
 - `live/crate-digger-helper.js` runs inside the device (Node for Max). It serves the app on `127.0.0.1:8418` and saves the WAVs you send.
 - `live/crate-digger-live.js` runs in the device's `[js]` object and uses the Live API (`create_audio_clip`) to place clips.
+- `plugin/` is the VST3/AU plugin. `Source/` is its C++ (JUCE): a window holding the app in a web view, plus the drag strip. `plugin-helper.js` serves the app to it and saves the WAVs you send. `build-plugin.sh` builds, installs and zips it.
 
 It's plain HTML and JavaScript, with no build step and nothing to install. The launcher runs `server.rb` with the Ruby that comes with macOS, serving the files on `localhost:8417` with caching turned off, so a normal reload always picks up code changes.
 

@@ -24,7 +24,7 @@ async function stemsEngine(force) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     state.stems.engine = await res.json();
   } catch (e) {
-    state.stems.engine = { ok: false, says: 'Stem separation needs Crate-Digger\'s own launcher, the Mac app or the Live device. This copy can\'t reach it.', models: [] };
+    state.stems.engine = { ok: false, says: 'Stem separation needs Crate-Digger\'s own launcher, the Mac app, the Live device or the plugin. This copy can\'t reach it.', models: [] };
   }
   if (state.screen === 'stems') render();
   return state.stems.engine;
@@ -320,7 +320,7 @@ function stemJobCard(job) {
         </div>`;
       }).join('')}</div>
       <div class="buttons">
-        ${state.live ? `<button class="secondary push" data-act="stem-live" data-job="${k}" ${n ? '' : 'disabled'}>Send ${n} to Live</button>` : ''}
+        ${state.live ? `<button class="secondary push" data-act="stem-live" data-job="${k}" ${n ? '' : 'disabled'}>Send ${n} to ${dawName()}</button>` : ''}
         <button class="secondary${state.live ? '' : ' push'}" data-act="stem-crate" data-job="${k}" ${n ? '' : 'disabled'}>Add ${n} to crate</button>
         <button class="primary" data-act="stem-export" data-job="${k}" ${n ? '' : 'disabled'}>Export ${n} stem${n === 1 ? '' : 's'}</button>
       </div>`;
