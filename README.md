@@ -2,6 +2,8 @@
 
 Search free sound archives, listen to what turns up, grab the parts you like, and export them as WAV files ready for your MPC, SD card or DAW.
 
+**[Download the Mac app and the VST3/AU plugins](https://github.com/kevinoneill571-ux/crate-digger/releases/latest)** (Macs with Apple chips, M1 or newer).
+
 ## Starting it
 
 1. Double-click **Start Crate-Digger.command**.
