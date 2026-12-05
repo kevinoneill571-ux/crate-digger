@@ -210,7 +210,7 @@ async function pumpThumbs() {
     if (thumbs.has(track.url)) { done(); continue; }
     thumbBusy++;
     const isMp3 = /mpeg|mp3/.test(track.mime || '');
-    const big = track.size && track.size > THUMB_FULL_BYTES;
+    const big = track.size && track.size > THUMB_FULL_BYTES && !track.local; // your own files are read whole
     const job = big ? (isMp3 ? sampledPeaks(track) : Promise.reject(new Error('too big'))) : fullPeaks(track);
     job.then((p) => thumbs.set(track.url, p), () => thumbs.set(track.url, null))
       .finally(() => { thumbBusy--; done(); pumpThumbs(); });

@@ -18,6 +18,7 @@ const state = {
   lastPlayedId: null,
   exportItems: null,           // set when exporting one section instead of the crate           // shown in the bottom player bar
   crate: [],
+  mine: [],                    // your own files (js/local.js), shown above the results
   stems: { engine: null, jobs: [] }, // Stem separation (js/stems.js)
   exportOpen: false,
   exporting: null,             // { done, total, message }
@@ -40,7 +41,7 @@ let stopAt = null; // when playing a section, stop here
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-const findById = (id) => state.finds.find((f) => f.id === id);
+const findById = (id) => state.finds.find((f) => f.id === id) || state.mine.find((f) => f.id === id);
 const trackOf = (f) => f.tracks[f.trackIndex] || null;
 const durationOf = (f) => (trackOf(f) && trackOf(f).duration) || f.duration || null;
 const isShort = (f) => f.resolved && durationOf(f) != null && durationOf(f) <= SHORT_SAMPLE_SECONDS && f.tracks.length <= 1;
@@ -342,7 +343,8 @@ function crateItemFrom(f, whole) {
   return {
     key: f.id + '#' + f.trackIndex + '@' + (whole ? 'all' : start.toFixed(3) + '-' + end.toFixed(3)),
     findId: f.id, title: f.tracks.length > 1 ? t.title : f.title, album: f.tracks.length > 1 ? f.title : '', creator: f.creator,
-    sourceName: f.sourceName, pageUrl: f.pageUrl, license: f.license, track: t, start, end, whole
+    sourceName: f.sourceName, pageUrl: f.pageUrl, license: f.license, track: t, start, end, whole,
+    local: f.local, localFile: f.localFile
   };
 }
 function toggleCrate(item) {
@@ -443,6 +445,7 @@ function searchScreen() {
       <input id="q1" name="q" type="text" value="${esc(state.query)}" placeholder="dusty 1970s jazz piano chords" autocomplete="off" autofocus>
       <button class="primary">Dig</button>
     </form>
+    <button class="chip homeadd" data-act="local-add">Or add your own files</button>
   </main>`;
 }
 
@@ -509,8 +512,8 @@ function grabPanel(f) {
     .map(([how, label]) => `<button class="chip" data-act="zoom" data-how="${how}" data-id="${id}"${how === 'in' ? ' aria-label="Zoom in"' : how === 'out' ? ' aria-label="Zoom out"' : ''}>${label}</button>`).join('');
   return `<div class="grab">
     <div class="grabhead"><strong>Grab a section</strong>
-      <span class="muted small">Drag the start bar (tab at top) and end bar (tab at bottom). Click the waveform to listen from any spot. Space bar plays and pauses.</span>
-      <a class="muted small srclink" href="${esc(f.pageUrl)}" target="_blank" rel="noopener">View on ${esc(f.sourceName)} ↗</a></div>
+      <span class="muted small">Drag the start bar (tab at top) and end bar (tab at bottom). Click the waveform to listen from any spot. Space bar plays from the start bar and stops.</span>
+      ${f.local ? `<span class="muted small srclink">${esc(f.localFile)}</span>` : `<a class="muted small srclink" href="${esc(f.pageUrl)}" target="_blank" rel="noopener">View on ${esc(f.sourceName)} ↗</a>`}</div>
     ${tracks}
     <div class="wavebox">
       <canvas class="wave" data-wave="${id}" aria-label="Waveform. Click to play from that point."></canvas>
@@ -539,6 +542,7 @@ function grabPanel(f) {
       <button class="secondary push" data-act="separate" data-id="${id}" title="Split this section into vocals, drums, bass and the rest, with mix[flow]">Separate stems</button>
       ${state.live ? `<button class="secondary" data-act="live-section" data-id="${id}">Send to Live</button>` : ''}
       <button class="secondary" data-act="export-one" data-id="${id}">Export section</button>
+      ${f.local ? `<button class="secondary" data-act="add-whole" data-id="${id}">${state.crate.some((c) => c.findId === f.id && c.whole) ? '✓ Whole file in crate' : 'Add whole file'}</button>` : ''}
       <button class="primary" data-act="add-section" data-id="${id}">Add section to crate</button>
     </div>
   </div>`;
@@ -547,11 +551,16 @@ function grabPanel(f) {
 function resultsScreen() {
   const visible = state.finds.filter((f) => state.sourceOn[f.source] && playable(f));
   const body = state.loading ? '<p class="muted">Digging…</p>'
+    : !state.query ? (state.mine.length ? '' : '<p class="muted">Search above to dig for sounds.</p>')
     : visible.length ? visible.map(resultRow).join('')
     : '<p class="muted">Nothing found. Try fewer or simpler words, like "jazz piano".</p>';
+  const mine = state.mine.length ? `<div class="listhead"><h1>Your files</h1><span class="muted">${state.mine.length} from your computer</span>
+      <button class="chip push" data-act="local-add">Add more…</button></div>
+      <div class="minelist">${state.mine.map(resultRow).join('')}</div>` : '';
   return `<div class="results">
     <main class="list">
-      <div class="listhead"><h1 data-findcount>${state.loading ? 'Digging' : visible.length + ' finds'}</h1><span class="muted">for “${esc(state.query)}”</span></div>
+      ${mine}
+      ${state.query || !state.mine.length ? `<div class="listhead"><h1 data-findcount>${state.loading ? 'Digging' : !state.query ? 'No search yet' : visible.length + ' finds'}</h1>${state.query ? `<span class="muted">for “${esc(state.query)}”</span>` : ''}</div>` : ''}
       ${state.errors.map((e) => `<p class="warn">${esc(e)}</p>`).join('')}
       ${body}
     </main>
@@ -562,11 +571,12 @@ function resultsScreen() {
 function crateColumn() {
   return `<aside class="crate" id="crate">
     <h2 class="display">Your crate</h2>
-    ${state.crate.length ? '' : '<p class="muted">Empty. Add loops or grab sections of records and they land here.</p>'}
+    ${state.crate.length ? '' : '<p class="muted">Empty. Add loops or grab sections of records and they land here. You can also drop audio files from your computer onto the window.</p>'}
     ${state.crate.map((c, i) => `<div class="crateitem"><div class="ci">
         <div class="cititle">${esc(c.title)}</div>
-        <div class="meta">${c.stem ? esc(c.stem) + ' stem · ' + (c.sectionWhole ? clock(c.end - c.start) : 'section ' + clock(c.start) + '–' + clock(c.end)) : c.whole ? clock(c.end) : 'section ' + clock(c.start) + '–' + clock(c.end)}</div></div>
+        <div class="meta">${c.local && !c.stem ? 'your file · ' : ''}${c.stem ? esc(c.stem) + ' stem · ' + (c.sectionWhole ? clock(c.end - c.start) : 'section ' + clock(c.start) + '–' + clock(c.end)) : c.whole ? clock(c.end) : 'section ' + clock(c.start) + '–' + clock(c.end)}</div></div>
         <button class="x" data-act="remove" data-i="${i}" aria-label="Remove from crate">×</button></div>`).join('')}
+    <button class="secondary wide" data-act="local-add">Add your own files…</button>
     ${state.live ? liveBox() : ''}
     ${state.crate.some((c) => !c.stem) ? `<button class="secondary wide" data-act="stems">Separate stems…</button>` : ''}
     ${state.crate.length ? `<button class="primary wide" data-act="open-export">Export ${state.crate.length} sample${state.crate.length > 1 ? 's' : ''}</button>` : ''}
@@ -701,7 +711,7 @@ function requestThumb(id) {
     document.querySelectorAll(`canvas[data-mini="${CSS.escape(id)}"]`).forEach((c) => drawThumb(c, thumbs.get(t.url)));
   });
 }
-// Rows open with Enter too (the space bar plays and pauses, see below).
+// Rows open with Enter too (the space bar plays and stops, see below).
 app.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList.contains('rowmain')) { e.preventDefault(); openGrab(e.target.dataset.id); }
 });
@@ -780,7 +790,7 @@ app.addEventListener('click', (e) => {
       if (state.screen !== 'results') { state.screen = 'results'; render(); }
       $('#crate') && $('#crate').scrollIntoView({ behavior: 'smooth' }); break;
     case 'grab': openGrab(id); break;
-    case 'add-whole': toggleCrate(crateItemFrom(f, true)); break;
+    case 'add-whole': toggleCrate(crateItemFrom(f, true)); if (state.crate.some((c) => c.findId === f.id && c.whole)) toast('✓ Added the whole file to your crate'); break;
     case 'add-section': addSection(crateItemFrom(f, false)); break;
     case 'live-section': sendToLive(crateItemFrom(f, false)); break;
     case 'live-whole': sendToLive(crateItemFrom(f, true)); break;
@@ -804,6 +814,7 @@ app.addEventListener('click', (e) => {
     case 'change-folder':
       chooseExportFolder().then(() => render()).catch((err) => { if (err.name !== 'AbortError') { state.exportError = err.message; render(); } });
       break;
+    case 'local-add': pickLocalFiles(el.dataset.to); break;
     case 'separate': stemsAdd(crateItemFrom(f, false)); break;
     case 'copy-link':
       navigator.clipboard.writeText(location.origin)
@@ -870,9 +881,9 @@ app.addEventListener('wheel', (e) => {
   setView(f, at - frac * next, at - frac * next + next);
 }, { passive: false });
 
-// Space bar: pause whatever is playing; press again to carry on from the same spot.
-// With a result open, it plays that result's selection (from the start bar, or from
-// where you paused inside it). With nothing open, it plays the last sound you heard.
+// Space bar, like Ableton: press it to play from the start point (the start bar of the
+// open result's selection, or the beginning of the last sound you heard); press it while
+// playing to stop. Double-press to jump back and play from the start point again.
 document.addEventListener('keydown', (e) => {
   if (e.key !== ' ') return;
   const t = e.target, tag = t.tagName;
@@ -883,16 +894,16 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   spaceBar();
 });
+const DOUBLE_PRESS_MS = 350;
+let lastSpace = { at: 0, started: false };
 function spaceBar() {
-  if (state.screen === 'stems') { stemSpace(); return; }
-  if (state.playingId && !audio.paused) { audio.pause(); return; } // keeps the spot for resuming
-  const id = state.openId, s = id && state.sel[id];
-  if (s) {
-    const f = findById(id), tr = f && trackOf(f);
-    const here = state.playingId === id && tr && audio.src === tr.url && audio.currentTime >= s.start && audio.currentTime < s.end - 0.01;
-    if (here) { stopAt = s.end; audio.play().catch(() => {}); return; }
-    togglePlay(id, 'section');
-    return;
-  }
-  if (state.lastPlayedId) togglePlay(state.lastPlayedId);
+  const now = performance.now();
+  const double = lastSpace.started && now - lastSpace.at < DOUBLE_PRESS_MS; // 2nd press right after one that started playing
+  const playing = state.screen === 'stems' ? stemPlaying && !stemAudio.paused : state.playingId && !audio.paused;
+  if (playing && !double) { lastSpace = { at: now, started: false }; if (state.screen === 'stems') stemSpace('stop'); else { audio.pause(); stopAt = null; } return; }
+  lastSpace = { at: now, started: true };
+  if (state.screen === 'stems') { stemSpace('start'); return; }
+  const id = state.openId;
+  if (id && state.sel[id]) { togglePlay(id, 'section'); return; }
+  if (state.lastPlayedId) togglePlay(state.lastPlayedId, 'at', 0);
 }

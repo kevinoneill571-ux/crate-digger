@@ -156,10 +156,12 @@ stemAudio.addEventListener('timeupdate', () => {
     el.style.width = mine && stemAudio.duration ? (stemAudio.currentTime / stemAudio.duration * 100) + '%' : '0';
   });
 });
-// Space bar on the Stems screen pauses and resumes the stem you were listening to.
-function stemSpace() {
+// Space bar on the Stems screen: stop, or play the stem you were listening to from its start.
+function stemSpace(how) {
   if (!stemPlaying) return false;
-  if (stemAudio.paused) stemAudio.play(); else stemAudio.pause();
+  if (how === 'stop') stemAudio.pause();
+  else stemPlay(stemPlaying.job, stemPlaying.stem, 0);
+  refreshStemButtons();
   return true;
 }
 
@@ -247,7 +249,7 @@ function stemsScreen() {
   const kept = jobs.filter((j) => j.state === 'done').reduce((n, j) => n + j.stems.filter((s) => s.keep).length, 0);
   return `<main class="stemsscreen">
     <div class="listhead"><h1>Stem separation</h1><span class="muted">with mix[flow]</span>
-      ${state.finds.length ? '<button class="chip push" data-act="results">← Back to results</button>' : ''}</div>
+      ${state.finds.length || state.mine.length ? '<button class="chip push" data-act="results">← Back to results</button>' : ''}</div>
     ${eng && !eng.ok ? `<p class="warn">${esc(eng.says)}</p>` : ''}
     ${stemCrateCard()}
     ${jobs.length > 1 || ready > 1 || doneN > 1 ? `<div class="buttons stemall">
@@ -256,7 +258,7 @@ function stemsScreen() {
         ${kept ? `<button class="primary${ready ? '' : ' push'}" data-act="stem-export-all">Export all ${kept} stems</button>` : ''}
       </div>` : ''}
     ${jobs.length ? jobs.map(stemJobCard).join('')
-      : `<p class="muted">Pick sounds from your crate above, or open a result, set the start and end bars, and press <b>Separate stems</b>. Then choose a model and split them into vocals, drums, bass and the rest. Nothing is exported until you say so.</p>`}
+      : `<p class="muted">Pick sounds from your crate above, add or drop audio files from your computer, or open a result, set the start and end bars, and press <b>Separate stems</b>. Then choose a model and split them into vocals, drums, bass and the rest. Nothing is exported until you say so.</p>`}
   </main>`;
 }
 
@@ -264,14 +266,16 @@ function stemsScreen() {
 function stemCrateCard() {
   const items = state.crate.map((c, i) => ({ c, i })).filter((x) => !x.c.stem);
   if (!items.length) return `<section class="stemjob stemcrate"><div class="stemhead"><div class="info"><div class="title">From your crate</div>
-    <div class="meta">Your crate is empty. Dig for sounds, add them to your crate, and they show up here.</div></div></div></section>`;
+    <div class="meta">Your crate is empty. Dig for sounds and add them to your crate, or add audio files from your computer.</div></div>
+    <button class="secondary" data-act="local-add" data-to="stems">Add your own files…</button></div></section>`;
   const waiting = items.filter((x) => !jobForItem(x.c)).length;
   return `<section class="stemjob stemcrate">
     <div class="stemhead"><div class="info"><div class="title">From your crate</div><div class="meta">Send sounds straight from your crate. Nothing is exported until you're done.</div></div>
-      ${waiting > 1 ? `<button class="secondary" data-act="stem-crate-all">Add all ${waiting}</button>` : ''}</div>
+      <div class="buttons"><button class="secondary" data-act="local-add" data-to="stems">Add your own files…</button>
+      ${waiting > 1 ? `<button class="secondary" data-act="stem-crate-all">Add all ${waiting}</button>` : ''}</div></div>
     <div class="stemlist">${items.map(({ c, i }) => {
       const j = jobForItem(c);
-      const where = c.whole ? clock(c.end) : 'section ' + clock(c.start) + '–' + clock(c.end);
+      const where = (c.local ? 'your file · ' : '') + (c.whole ? clock(c.end) : 'section ' + clock(c.start) + '–' + clock(c.end));
       const status = !j ? `<button class="chip" data-act="stem-from-crate" data-i="${i}">Separate</button>`
         : `<span class="muted small">${j.state === 'done' ? '✓ Separated' : j.state === 'ready' ? 'Added below' : j.state === 'failed' ? 'Didn\'t finish' : 'Separating…'}</span>`;
       return `<div class="stemrow"><span class="stemname crateline">${esc(c.title)}</span><span class="muted small cratewhere">${esc(where)}</span>${status}</div>`;

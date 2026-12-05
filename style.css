@@ -249,3 +249,11 @@ canvas.wave { display: block; width: 100%; height: 100%; cursor: crosshair; }
 .stemcrate .stemrow > .muted, .stemcrate .stemrow > .chip { flex: none; white-space: nowrap; }
 .saveto { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-strong); }
 .saveto .mono { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+
+/* Your own files: the link under the home search, and the outline while dragging files in */
+.home .homeadd { margin-top: 14px; }
+body.dropping::after { content: 'Drop audio files to add them to your crate'; position: fixed; inset: 10px; z-index: 50; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent, #E2B13C); border-radius: 14px; background: rgba(0,0,0,.55); color: #fff; font-size: 20px; font-weight: 600; pointer-events: none; }
+.stemcrate .stemhead .buttons { flex: none; margin: 0; }
+.stemcrate .stemhead button { white-space: nowrap; }
+.minelist { margin-bottom: 28px; }
+.listhead .push { margin-left: auto; align-self: center; }

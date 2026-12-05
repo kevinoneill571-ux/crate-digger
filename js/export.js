@@ -64,15 +64,15 @@ function fileName(i, item, total = 2) {
 }
 
 function creditsText(items, query) {
-  const lines = ['Crate-Digger export', 'Search: ' + query, 'Exported: ' + new Date().toLocaleString(), ''];
+  const lines = ['Crate-Digger export', ...(query ? ['Search: ' + query] : []), 'Exported: ' + new Date().toLocaleString(), ''];
   items.forEach((it, i) => {
     lines.push(fileName(i, it, items.length));
     lines.push('  Title:   ' + it.title + (it.album ? ' (from ' + it.album + ')' : ''));
     if (it.creator) lines.push('  By:      ' + it.creator);
-    lines.push('  Source:  ' + it.sourceName + ' - ' + it.pageUrl);
+    lines.push(it.local ? '  Source:  your own file (' + it.localFile + ')' : '  Source:  ' + it.sourceName + ' - ' + it.pageUrl);
     lines.push('  Section: ' + ((it.stem ? it.sectionWhole : it.whole) ? 'whole file' : clock(it.start) + ' to ' + clock(it.end)));
     if (it.stem) lines.push('  Stem:    ' + it.stem + ' (separated with mix[flow], ' + it.stemModel + ')');
-    lines.push('  License: ' + it.license.label + (it.license.text ? ' (' + it.license.text + ')' : '') + (it.license.url ? ' ' + it.license.url : ''));
+    if (it.license) lines.push('  License: ' + it.license.label + (it.license.text ? ' (' + it.license.text + ')' : '') + (it.license.url ? ' ' + it.license.url : ''));
     lines.push('');
   });
   return lines.join('\n');
