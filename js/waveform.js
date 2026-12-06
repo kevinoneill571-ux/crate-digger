@@ -169,6 +169,7 @@ async function fullPeaks(track) {
   const res = await fetchTrack(track);
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const buf = await new OfflineAudioContext(1, 1, WAVE_RATE).decodeAudioData(await res.arrayBuffer());
+  if (!track.duration) track.duration = buf.duration;
   return peaksOf(mixToMono(buf), THUMB_BARS);
 }
 

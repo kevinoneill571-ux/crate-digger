@@ -104,7 +104,7 @@ amxd = 'ampf'.b + [4].pack('V') + 'aaaa'.b + 'meta'.b + [4].pack('V') + [0].pack
 FileUtils.rm_rf(DEST)
 FileUtils.mkdir_p(File.join(DEST, 'app', 'js'))
 File.binwrite(File.join(DEST, 'Crate-Digger.amxd'), amxd)
-%w[crate-digger-helper.js crate-digger-live.js crate-digger-window.js stems-host.js save-host.js].each { |f| FileUtils.cp(File.join(HERE, f), DEST) }
+%w[crate-digger-helper.js crate-digger-live.js crate-digger-window.js stems-host.js save-host.js folders-host.js].each { |f| FileUtils.cp(File.join(HERE, f), DEST) }
 %w[index.html style.css].each { |f| FileUtils.cp(File.join(PROJECT, f), File.join(DEST, 'app')) }
 Dir[File.join(PROJECT, 'js', '*.js')].each { |f| FileUtils.cp(f, File.join(DEST, 'app', 'js')) }
 FileUtils.mkdir_p(File.join(DEST, 'app', 'img'))

@@ -4,7 +4,7 @@
 const SHORT_SAMPLE_SECONDS = 30;
 
 const state = {
-  screen: 'search',            // search | results | done
+  screen: 'search',            // search | results | folder | stems | done
   query: '',
   speech: false,               // "Spoken word & speeches": search for talking, not music
   loading: false,
@@ -20,6 +20,10 @@ const state = {
   exportItems: null,           // set when exporting one section instead of the crate           // shown in the bottom player bar
   crate: [],
   mine: [],                    // your own files (js/local.js), shown above the results
+  folders: null,               // your sample folders in the sidebar (js/folders.js); null = this copy can't read folders
+  folderView: null,            // the folder whose sounds are showing
+  folderFilter: '',
+  folderLimit: 100,
   stems: { engine: null, jobs: [] }, // Stem separation (js/stems.js)
   exportOpen: false,
   exporting: null,             // { done, total, message }
@@ -44,7 +48,7 @@ let stopAt = null; // when playing a section, stop here
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-const findById = (id) => state.finds.find((f) => f.id === id) || state.mine.find((f) => f.id === id);
+const findById = (id) => state.finds.find((f) => f.id === id) || state.mine.find((f) => f.id === id) || folderFinds.get(id);
 const trackOf = (f) => f.tracks[f.trackIndex] || null;
 const durationOf = (f) => (trackOf(f) && trackOf(f).duration) || f.duration || null;
 const isShort = (f) => f.resolved && durationOf(f) != null && durationOf(f) <= SHORT_SAMPLE_SECONDS && f.tracks.length <= 1;
@@ -68,11 +72,14 @@ async function dig() {
   q.speech = state.speech;
   const active = SOURCES.filter(hasKey);
   const keys = { freesound: state.freesoundKey, europeana: state.europeanaKey };
-  const lists = await Promise.all(active.map((s) =>
-    s.search(q, 20, keys).catch((e) => { state.errors.push(s.name + ' didn\'t answer (' + e.message + ').'); return []; })));
-  // Mix the sources together so one doesn't bury the others.
+  const [online, yours] = await Promise.all([
+    Promise.all(active.map((s) =>
+      s.search(q, 20, keys).catch((e) => { state.errors.push(s.name + ' didn\'t answer (' + e.message + ').'); return []; }))),
+    folderSearch(q).catch(() => [])]);   // your sample folders (js/folders.js)
+  // Mix the sources together so one doesn't bury the others; your folders first.
+  const lists = yours.concat(online);
   const mixed = [];
-  for (let i = 0; i < 20; i++) lists.forEach((l) => { if (l[i]) mixed.push(l[i]); });
+  for (let i = 0, n = Math.max(0, ...lists.map((l) => l.length)); i < n; i++) lists.forEach((l) => { if (l[i]) mixed.push(l[i]); });
   state.finds = mixed;
   state.loading = false;
   render();
@@ -414,18 +421,23 @@ const ICON = {
   play: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>',
   pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>',
   logo: '<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="#E2B13C" stroke-width="2"/><circle cx="14" cy="14" r="4" fill="#E2B13C"/></svg>',
+  folder: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.5l1.5 1.5h7v8h-13z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
   search: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 };
 
 // Left column, like a music app's library sidebar.
 function sidebar() {
   const nav = (act, label, on, extra) => `<button class="nav${on ? ' on' : ''}" data-act="${act}">${label}${extra || ''}</button>`;
-  const sources = state.screen === 'results' ? `<div class="navlabel">Sources</div>` + SOURCES.map((s) => {
+  const online = state.screen === 'results' ? SOURCES.map((s) => {
     const n = state.finds.filter((f) => f.source === s.id && playable(f)).length;
     const off = !hasKey(s);
     return `<label class="check navcheck ${off ? 'disabled' : ''}"><input type="checkbox" data-act="source" data-id="${s.id}" ${state.sourceOn[s.id] ? 'checked' : ''} ${off ? 'disabled' : ''}>
       <span>${s.name}</span><span class="muted small" data-srccount="${s.id}">${off ? 'needs key' : n}</span></label>`;
   }).join('') : '';
+  // Your sample folders (js/folders.js) come first, on every screen; the archives show
+  // once you've searched.
+  const yours = foldersNav();
+  const sources = yours || online ? `<div class="navlabel">Sources</div>${yours}${yours && online ? '<div class="navgap"></div>' : ''}${online}` : '';
   return `<nav class="side">
     <a href="#" class="brand" data-act="home">${ICON.logo}<span>Crate-Digger</span></a>
     ${nav('home', 'Home', state.screen === 'search')}
@@ -717,7 +729,7 @@ function doneScreen() {
 function render() {
   const focusId = document.activeElement && document.activeElement.id;
   app.innerHTML = `<div class="shell">${sidebar()}<div class="main">${topbar()}` +
-    (state.screen === 'search' ? searchScreen() : state.screen === 'done' ? doneScreen() : state.screen === 'stems' ? stemsScreen() : resultsScreen()) +
+    (state.screen === 'search' ? searchScreen() : state.screen === 'done' ? doneScreen() : state.screen === 'stems' ? stemsScreen() : state.screen === 'folder' ? folderScreen() : resultsScreen()) +
     `</div></div>` + playerBar() + exportDialog() + settingsDialog();
   refreshPlayButtons();
   if (state.screen === 'stems') { drawStemThumbs(); refreshStemButtons(); }
@@ -746,6 +758,9 @@ function requestThumb(id) {
     const f2 = findById(id);
     if (!f2 || trackOf(f2) !== t) return;
     document.querySelectorAll(`canvas[data-mini="${CSS.escape(id)}"]`).forEach((c) => drawThumb(c, thumbs.get(t.url)));
+    // Sounds whose length wasn't known (your folders) learn it from the thumbnail.
+    const len = t.duration && document.querySelector(`[data-row="${CSS.escape(id)}"] .len`);
+    if (len && !len.textContent.trim()) len.textContent = clock(t.duration);
   });
 }
 // Rows open with Enter too (the space bar plays and stops, see below).
@@ -826,7 +841,7 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'show-crate':
-      if (state.screen !== 'results') { state.screen = 'results'; render(); }
+      if (state.screen !== 'results' && state.screen !== 'folder') { state.screen = 'results'; render(); }
       $('#crate') && $('#crate').scrollIntoView({ behavior: 'smooth' }); break;
     case 'grab': openGrab(id); break;
     case 'add-whole': toggleCrate(crateItemFrom(f, true)); if (state.crate.some((c) => c.findId === f.id && c.whole)) toast('✓ Added the whole file to your crate'); break;
@@ -854,6 +869,11 @@ app.addEventListener('click', (e) => {
       chooseExportFolder().then(() => render()).catch((err) => { if (err.name !== 'AbortError') { state.exportError = err.message; render(); } });
       break;
     case 'local-add': pickLocalFiles(el.dataset.to); break;
+    case 'folder-add': folderAdd(); break;
+    case 'folder-open': folderOpen(id); break;
+    case 'folder-refresh': folderOpen(id, true); break;
+    case 'folder-remove': folderRemove(id); break;
+    case 'folder-more': folderMore(); break;
     case 'separate': stemsAdd(crateItemFrom(f, false)); break;
     case 'copy-link':
       navigator.clipboard.writeText(location.origin)
@@ -870,6 +890,7 @@ app.addEventListener('input', (e) => {
   if (t.dataset.start) setSel(t.dataset.start, 'start', t.value);
   if (t.dataset.end) setSel(t.dataset.end, 'end', t.value);
   if (t.dataset.act === 'folder') state.folder = t.value;
+  if (t.dataset.act === 'folder-filter') folderFilterInput(t.value);
   if (t.name === 'q') state.query = t.value;
 });
 

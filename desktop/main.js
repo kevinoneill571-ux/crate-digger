@@ -13,6 +13,23 @@ const saving = require('./save-host.js').makeSaver(async (start) => {
   return r.canceled ? null : r.filePaths[0];
 });
 
+// Your sample folders in the sidebar (see folders-host.js), picked with the Mac's folder window.
+const fs = require('fs');
+const { Readable } = require('stream');
+const folderHost = require('./folders-host.js');
+const folders = folderHost.makeFolders(async (start) => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a folder of your samples', defaultPath: start, buttonLabel: 'Add folder', properties: ['openDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+function folderFile(req, info) {
+  const r = folderHost.rangeOf(req.headers.get('range'), info.size);
+  const head = { 'Content-Type': info.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  if (r === 'bad') return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + info.size } });
+  if (!r) return new Response(Readable.toWeb(fs.createReadStream(info.file)), { status: 200, headers: Object.assign(head, { 'Content-Length': String(info.size) }) });
+  return new Response(Readable.toWeb(fs.createReadStream(info.file, r)), { status: 206,
+    headers: Object.assign(head, { 'Content-Range': `bytes ${r.start}-${r.end}/${info.size}`, 'Content-Length': String(r.end - r.start + 1) }) });
+}
+
 const WEB = path.join(__dirname, 'web');
 app.setName('Crate-Digger');
 
@@ -64,6 +81,13 @@ app.whenReady().then(() => {
     if (here.pathname.startsWith('/api/export/')) {
       return saving.handle(req.method, here.pathname, here.searchParams, async () => Buffer.from(await req.arrayBuffer())).then((r) =>
         (r ? new Response(JSON.stringify(r.json), { status: r.status, headers: { 'Content-Type': 'application/json' } }) : new Response('Not found', { status: 404 })));
+    }
+    if (here.pathname === '/api/folders' || here.pathname.startsWith('/api/folders/')) {
+      return folders.handle(req.method, here.pathname, here.searchParams).then((r) => {
+        if (!r) return new Response('Not found', { status: 404 });
+        if (r.file) return folderFile(req, r);
+        return new Response(JSON.stringify(r.json), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+      });
     }
     // Stem separation with mix[flow]'s engine (see stems-host.js).
     if (here.pathname.startsWith('/api/stems/')) {

@@ -4,6 +4,7 @@ require 'webrick'
 require 'net/http'
 require_relative 'stems'
 require_relative 'saving'
+require_relative 'folders'
 
 port = (ARGV[0] || 8417).to_i
 root = File.expand_path(File.dirname(__FILE__))
@@ -46,6 +47,8 @@ end
 # Stem separation with mix[flow]'s engine (see stems.rb).
 # Saving exports for pages that can't pick a folder themselves (see saving.rb).
 server.mount_proc('/api/export') { |req, res| Saving.serve(req, res) }
+# Your sample folders in the sidebar (see folders.rb).
+server.mount_proc('/api/folders') { |req, res| Folders.serve(server, req, res) }
 server.mount_proc('/api/stems') { |req, res| Stems.serve(req, res) }
 at_exit { Stems.stop_all }
 trap('INT') { server.shutdown }

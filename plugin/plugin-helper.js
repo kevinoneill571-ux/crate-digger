@@ -17,6 +17,8 @@ const path = require('path');
 const os = require('os');
 const stems = require('./stems-host.js');
 const saving = require('./save-host.js').makeSaver();
+const folderHost = require('./folders-host.js');
+const folders = folderHost.makeFolders(); // your sample folders in the sidebar
 
 const SAVE_ROOT = path.join(os.homedir(), 'Music', 'Crate-Digger', 'Sent to DAW');
 const APP_DIR = [path.join(__dirname, 'app'), path.join(__dirname, '..')]
@@ -97,6 +99,14 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/api/export/')) {
     saving.handle(req.method, url.pathname, url.searchParams, () => readBody(req, 1024 * 1024 * 1024))
       .then((r) => (r ? send(res, r.status, r.json) : send(res, 404, 'Not found', 'text/plain')));
+    return;
+  }
+  if (url.pathname === '/api/folders' || url.pathname.startsWith('/api/folders/')) {
+    folders.handle(req.method, url.pathname, url.searchParams).then((r) => {
+      if (!r) return send(res, 404, 'Not found', 'text/plain');
+      if (r.file) return folderHost.pipeFile(req, res, r);
+      send(res, r.status, r.json);
+    });
     return;
   }
   if (url.pathname.startsWith('/api/stems/')) {

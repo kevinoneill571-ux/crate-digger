@@ -260,3 +260,21 @@ body.dropping::after { content: 'Drop audio files to add them to your crate'; po
 .stemcrate .stemhead button { white-space: nowrap; }
 .minelist { margin-bottom: 28px; }
 .listhead .push { margin-left: auto; align-self: center; }
+
+/* ---- Your sample folders (sidebar and folder screen) ---- */
+.navfolder { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 2px 0 12px; border-radius: 6px; font-size: 13px; }
+.navfolder:hover { background: #1F1F1F; }
+.navfolder.on { background: var(--raised); }
+.navfolder.gone .foldername { color: var(--muted); }
+.foldername { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0; border: 0; background: transparent; text-align: left; font-weight: 500; }
+.foldername svg { flex: none; color: var(--accent); }
+.foldername span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navfolder .folderx { width: 24px; height: 24px; font-size: 16px; opacity: 0; flex: none; }
+.navfolder:hover .folderx, .navfolder .folderx:focus-visible { opacity: 1; }
+.navfolder .folderx:hover { color: var(--text); background: #2A2A2A; }
+.addfolder { color: var(--muted); font-size: 13px; }
+.addfolder:hover { color: var(--text); }
+.navgap { height: 10px; }
+.folderfilter { position: relative; display: flex; margin-bottom: 12px; }
+.folderfilter input { flex: 1; padding-left: 40px; }
+.morebtn { margin: 16px 0; }

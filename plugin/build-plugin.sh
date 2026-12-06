@@ -30,7 +30,7 @@ echo "2/4 Adding the app and its helper"
 for b in "$OUT/VST3/Crate-Digger.vst3" "$OUT/AU/Crate-Digger.component"; do
   H="$b/Contents/Resources/helper"
   rm -rf "$H"; mkdir -p "$H/app/js" "$H/app/img"
-  cp "$HERE/plugin-helper.js" "$PROJECT/live/stems-host.js" "$PROJECT/live/save-host.js" "$H/"
+  cp "$HERE/plugin-helper.js" "$PROJECT/live/stems-host.js" "$PROJECT/live/save-host.js" "$PROJECT/live/folders-host.js" "$H/"
   cp "$PROJECT/index.html" "$PROJECT/style.css" "$H/app/"
   cp "$PROJECT"/js/*.js "$H/app/js/"
   cp "$PROJECT"/img/* "$H/app/img/"

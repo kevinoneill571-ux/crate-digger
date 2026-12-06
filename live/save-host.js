@@ -35,12 +35,13 @@ function freeName(dir, name) {
   return n;
 }
 
-// The Mac's own "choose folder" window, through AppleScript (the folder is passed as an
-// argument, never pasted into the script).
-function osascriptChoose(start) {
+// The Mac's own "choose folder" window, through AppleScript (the folder and the prompt
+// are passed as arguments, never pasted into the script).
+function osascriptChoose(start, prompt) {
   const script = ['on run argv', 'activate',
-    'POSIX path of (choose folder with prompt "Choose where to save your WAV files" default location (POSIX file (item 1 of argv)))', 'end run'];
-  return new Promise((resolve) => execFile('/usr/bin/osascript', script.flatMap((l) => ['-e', l]).concat([start]), (err, out) => {
+    'POSIX path of (choose folder with prompt (item 2 of argv) default location (POSIX file (item 1 of argv)))', 'end run'];
+  const args = [start, prompt || 'Choose where to save your WAV files'];
+  return new Promise((resolve) => execFile('/usr/bin/osascript', script.flatMap((l) => ['-e', l]).concat(args), (err, out) => {
     const dir = String(out || '').trim().replace(/\/$/, '');
     resolve(err || !dir ? null : dir);
   }));
@@ -86,4 +87,4 @@ function makeSaver(chooseFolder = osascriptChoose) {
   return { handle, grant };
 }
 
-module.exports = { makeSaver, osascriptChoose, SETTINGS };
+module.exports = { makeSaver, osascriptChoose, readSettings, writeSettings, SETTINGS };
