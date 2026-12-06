@@ -510,4 +510,91 @@ const Europeana = {
   async resolve(find) { return find; }
 };
 
-const SOURCES = [InternetArchive, WikimediaCommons, Openverse, CitizenDJ, UCSBCylinders, NASA, Europeana, Freesound];
+// ---------- Sample packs: SampleRadar and Goldbaby (no key needed) ----------
+// Free packs made for producers: SampleRadar's are by MusicRadar's sister magazines
+// Computer Music and Future Music; Goldbaby's are vintage drum machines and tape. Both
+// are royalty-free to use in your music, releases included, but the samples themselves
+// mustn't be shared on. Each pack is one ZIP, so Crate-Digger carries a list of the
+// packs (js/packs-index.js, made by tools/packs-index.rb), finds packs by name and by
+// the names of the sounds inside, and pulls single sounds out of the ZIP (js/zip.js).
+const PACK_AUDIO = /\.(wav|mp3|flac|ogg)$/i;
+
+function packSource(id, site, name, maker, license) {
+  return {
+    id, name, needsKey: false,
+    async search(q, limit = 20) {
+      if (typeof SAMPLE_PACKS === 'undefined' || q.speech) return [];
+      const escape = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const packs = SAMPLE_PACKS.filter((p) => p.s === site);
+      const run = async (words, joiner) => {
+        const tests = words.map((w) => new RegExp('\\b' + escape(w), 'i'));
+        const hits = [];
+        for (const p of packs) {
+          const inTitle = tests.filter((t) => t.test(p.t)).length;
+          const n = tests.filter((t) => t.test(p.t + ' ' + p.d + ' ' + p.k)).length;
+          if (joiner === 'AND' ? n === tests.length : n > 0) hits.push({ p, n, inTitle, id: p.z });
+        }
+        // Most words matched first, then packs named for them over packs that just contain them.
+        return hits.sort((a, b) => b.n - a.n || b.inTitle - a.inTitle || b.p.n - a.p.n).slice(0, limit);
+      };
+      const hits = await withFallback(q, 6, run);
+      return hits.slice(0, limit).map(({ p }) => ({
+        id: id + ':' + p.z,
+        source: id, sourceName: name,
+        title: p.t,
+        creator: maker,
+        year: '',
+        duration: null,
+        license: Object.assign({}, license),
+        pageUrl: p.p,
+        zipUrl: p.z, packCount: p.n, words: q.words,
+        tracks: [], trackIndex: 0, resolved: false
+      }));
+    },
+    // Read the pack's list of sounds. The first sound to show is the one that best
+    // matches your search ("snare" opens on a snare).
+    async resolve(find) {
+      const files = (await zipList(find.zipUrl)).filter((f) =>
+        PACK_AUDIO.test(f.name) && !f.name.includes('__MACOSX') && !/(^|\/)\._/.test(f.name));
+      const tops = new Set(files.map((f) => f.name.split('/')[0]));
+      const root = tops.size === 1 && files.every((f) => f.name.includes('/')) ? [...tops][0] + '/' : '';
+      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+      files.sort((a, b) => collator.compare(a.name, b.name));
+      find.tracks = files.map((f) => {
+        const path = f.name.slice(root.length);
+        const cut = path.lastIndexOf('/');
+        return {
+          name: path.split('/').pop(), title: path.slice(cut + 1).replace(PACK_AUDIO, ''),
+          folder: cut > 0 ? path.slice(0, cut) : '',
+          duration: null, size: null, url: 'pack:' + find.zipUrl + '#' + f.name,
+          mime: /\.mp3$/i.test(f.name) ? 'audio/mpeg' : /\.wav$/i.test(f.name) ? 'audio/wav' : 'audio/other',
+          zip: { url: find.zipUrl, entry: f }
+        };
+      });
+      const tests = (find.words || []).map((w) => new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      let best = 0, bestScore = 0;
+      find.tracks.forEach((t, i) => {
+        const score = tests.filter((r) => r.test(t.folder + '/' + t.title)).length;
+        if (score > bestScore) { best = i; bestScore = score; }
+      });
+      find.trackIndex = best;
+      find.resolved = true;
+      return find;
+    }
+  };
+}
+
+const SampleRadar = packSource('sr', 'sr', 'SampleRadar', 'MusicRadar', {
+  tier: 'clear', label: 'ROYALTY-FREE',
+  note: 'Royalty-free: use it in your music however you like, releases included. Don\'t share the raw samples.',
+  text: 'SampleRadar (MusicRadar) royalty-free samples. Use in your music; don\'t redistribute the samples',
+  url: 'https://www.musicradar.com/news/tech/sampleradar-free-sample-downloads-217833'
+});
+const Goldbaby = packSource('gb', 'gb', 'Goldbaby', 'Goldbaby', {
+  tier: 'clear', label: 'ROYALTY-FREE',
+  note: 'Royalty-free for any music, releases included. Don\'t share the raw samples.',
+  text: 'Goldbaby free pack, royalty-free. Use in your music; don\'t redistribute the samples',
+  url: 'https://www.goldbaby.co.nz/termsandconditio.html'
+});
+
+const SOURCES = [InternetArchive, WikimediaCommons, Openverse, CitizenDJ, UCSBCylinders, NASA, SampleRadar, Goldbaby, Europeana, Freesound];

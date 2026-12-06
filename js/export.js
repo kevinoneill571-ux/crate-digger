@@ -21,7 +21,7 @@ async function renderSection(item, format) {
   const cached = waveIfReady(t);
   let bytes;
   if (cached) bytes = cached.bytes.slice(0);
-  else { const res = await fetch(t.url); if (!res.ok) throw new Error('Download failed (HTTP ' + res.status + ')'); bytes = await res.arrayBuffer(); }
+  else { const res = await fetchTrack(t); if (!res.ok) throw new Error('Download failed (HTTP ' + res.status + ')'); bytes = await res.arrayBuffer(); }
   const buffer = await new OfflineAudioContext(2, format.rate, format.rate).decodeAudioData(bytes);
   const from = item.whole ? 0 : Math.min(buffer.length, Math.round(item.start * buffer.sampleRate));
   const to = item.whole ? buffer.length : Math.min(buffer.length, Math.round(item.end * buffer.sampleRate));

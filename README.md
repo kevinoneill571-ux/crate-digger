@@ -91,11 +91,15 @@ It also searches these, with no account needed:
 - **UCSB Cylinders**: wax cylinder records from the 1890s to the 1920s, from UC Santa Barbara's Cylinder Audio Archive. Cylinders released before 1923 are free for any use, as long as you credit the UCSB Library (Crate-Digger puts that in `credits.txt`). For later cylinders, or ones dated only as a span reaching past 1922 ("between 1902 and 1928"), UCSB's transfers are CC BY-NC, so they're marked **Non-commercial**. Not every cylinder has been digitized, so results without audio drop out of the list as they're checked.
 - **NASA**: launches, mission audio and space sounds from NASA's media library. NASA's own work isn't copyrighted in the US. Don't use NASA's logo or suggest NASA endorses your track. Recordings credited to someone outside NASA are marked **License unclear**.
 
+**Sample packs.** Crate-Digger also searches the free packs from **SampleRadar** (MusicRadar, about 310 packs and 97,000 sounds made by Computer Music and Future Music) and **Goldbaby** (about 40 packs of vintage drum machines and tape-processed sounds). Both are royalty-free: use the sounds in your music however you like, releases included. The one rule is that you can't share the samples themselves. A search finds packs by name and by the names of the sounds inside, so "rimshot" finds packs with rimshots in them. Open a pack and pick a sound from the **Sound** list, grouped by folder. It opens on the sound that best matches your search. Each pack is one big ZIP file, but Crate-Digger only downloads the sound you play or grab, not the whole pack (`js/zip.js`). The list of packs is in `js/packs-index.js`. To pick up new packs, run `ruby tools/packs-index.rb` (it takes about 10 minutes).
+
+Not included from that list: **LANDR Samples**, **Splice** and **SampleSwap**, which need you to sign in to download, and **Bedroom Producers Blog**, **Sample Focus** and **Looperman**, which put "are you a robot?" checks in front of their sites. You can download their packs yourself and drag the files onto Crate-Digger.
+
 **Europeana** (optional) has openly licensed recordings from Europe's libraries, archives and radio stations. It needs a free API key: ask for one at pro.europeana.eu/page/get-api (it's emailed to you) and paste it into **Settings**. It only brings in sound you're free to reuse (CC BY, CC BY-SA, CC0 or public domain). The files live on each museum's own website, and some of those block other sites from playing them, so those results are left out.
 
 Not included: the Library of Congress's **National Jukebox** site, whose recordings stream under a license from Sony and can't be downloaded (Citizen DJ's public-domain jukebox packs are fine). UCSB's **Discography of American Historical Recordings** (DAHR) is also out, because it asks every visitor to solve a "not a robot" puzzle. For **NOAA**, the **National Park Service** and **USGS** recordings, search Wikimedia Commons, which carries many of them.
 
-Jamendo and the UCSB Cylinder Archive don't let web pages read their files directly, so Crate-Digger fetches them through itself on your Mac (the `/proxy` address). It only does this for those two. Most Jamendo songs are **Non-commercial**, so check the tag before you release a beat that uses one.
+Jamendo, the UCSB Cylinder Archive and the sample pack ZIPs (SampleRadar's, and Goldbaby's on MediaFire) don't let web pages read their files directly, so Crate-Digger fetches them through itself on your Mac (the `/proxy` address). It only does this for those. Most Jamendo songs are **Non-commercial**, so check the tag before you release a beat that uses one.
 
 ## Freesound (optional)
 
@@ -106,8 +110,10 @@ Openverse already includes Freesound sounds. A free Freesound key gets you Frees
 - `index.html` is the page.
 - `img/logo.svg` is the logo on the home page (a drawing you can edit in any SVG editor).
 - `style.css` holds the colors and layout.
-- `js/sources.js` searches Internet Archive, Wikimedia Commons, Openverse, Citizen DJ, the UCSB Cylinder Archive, NASA, Europeana and Freesound.
+- `js/sources.js` searches Internet Archive, Wikimedia Commons, Openverse, Citizen DJ, the UCSB Cylinder Archive, NASA, SampleRadar, Goldbaby, Europeana and Freesound.
 - `js/citizen-dj-index.js` lists every Citizen DJ record, for searching. `tools/citizen-dj-index.rb` makes it.
+- `js/packs-index.js` lists the SampleRadar and Goldbaby packs, for searching. `tools/packs-index.rb` makes it.
+- `js/zip.js` pulls single sounds out of a pack's ZIP without downloading the whole pack.
 - `js/waveform.js` loads and draws waveforms, and lines up exact cuts on long MP3s.
 - `js/analysis.js` works out the key, scale and BPM.
 - `js/stems.js` draws the Stem separation screen. `stems.rb` (browser version) and `live/stems-host.js` (Live device and Mac app) run mix[flow]'s engine.

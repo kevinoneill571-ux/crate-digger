@@ -92,9 +92,10 @@ async function handleSend(req, res, url) {
   send(res, 200, { ok: live.ok, message: live.message, file });
 }
 
-// Jamendo files and the UCSB Cylinder Archive (its search pages and its audio) can't be
-// read by a web page directly, so the app asks for them here. Only those addresses pass.
-const PROXY_HOSTS = /(^|\.)jamendo\.com$|^cylinders\.library\.ucsb\.edu$|^cylinders\.s3-us-west-2\.amazonaws\.com$/;
+// Jamendo files, the UCSB Cylinder Archive (its search pages and its audio) and the sample
+// pack ZIPs (SampleRadar's, and Goldbaby's on MediaFire) can't be read by a web page
+// directly, so the app asks for them here. Only those addresses pass.
+const PROXY_HOSTS = /(^|\.)jamendo\.com$|^cylinders\.library\.ucsb\.edu$|^cylinders\.s3-us-west-2\.amazonaws\.com$|^cdn\.mos\.musicradar\.com$|^(www|download\d+)\.mediafire\.com$/;
 function proxy(req, res, target, hops = 0) {
   let u;
   try { u = new URL(target); } catch (e) { return send(res, 403, 'Not allowed', 'text/plain'); }

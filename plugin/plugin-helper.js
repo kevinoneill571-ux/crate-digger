@@ -4,7 +4,7 @@
 //
 // - serves the app on a free port on this Mac only (127.0.0.1), and prints
 //   "READY <port>" so the plugin knows where to look
-// - /proxy for Jamendo files and the UCSB Cylinder Archive, /api/export (saving), /api/stems (stem separation)
+// - /proxy for Jamendo files, the UCSB Cylinder Archive and sample pack ZIPs, /api/export (saving), /api/stems (stem separation)
 // - /api/send: saves a WAV under ~/Music/Crate-Digger/Sent to DAW/ and answers with its
 //   path; the page then hands that path to the plugin, which offers it for dragging
 //
@@ -70,9 +70,10 @@ async function handleSend(req, res, url) {
   send(res, 200, { ok: true, message: 'ready. Drag it from the strip at the bottom of this window into a track.', file });
 }
 
-// Jamendo files and the UCSB Cylinder Archive (its search pages and its audio) can't be
-// read by a web page directly, so the app asks for them here. Only those addresses pass.
-const PROXY_HOSTS = /(^|\.)jamendo\.com$|^cylinders\.library\.ucsb\.edu$|^cylinders\.s3-us-west-2\.amazonaws\.com$/;
+// Jamendo files, the UCSB Cylinder Archive (its search pages and its audio) and the sample
+// pack ZIPs (SampleRadar's, and Goldbaby's on MediaFire) can't be read by a web page
+// directly, so the app asks for them here. Only those addresses pass.
+const PROXY_HOSTS = /(^|\.)jamendo\.com$|^cylinders\.library\.ucsb\.edu$|^cylinders\.s3-us-west-2\.amazonaws\.com$|^cdn\.mos\.musicradar\.com$|^(www|download\d+)\.mediafire\.com$/;
 function proxy(req, res, target, hops = 0) {
   let u;
   try { u = new URL(target); } catch (e) { return send(res, 403, 'Not allowed', 'text/plain'); }

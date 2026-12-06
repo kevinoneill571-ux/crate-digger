@@ -10,7 +10,7 @@ const state = {
   loading: false,
   errors: [],                  // messages about sources that didn't answer
   finds: [],
-  sourceOn: { ia: true, wm: true, ov: true, cdj: true, ucsb: true, nasa: true, eu: true, fs: true },
+  sourceOn: { ia: true, wm: true, ov: true, cdj: true, ucsb: true, nasa: true, sr: true, gb: true, eu: true, fs: true },
   openId: null,                // the find whose "Grab section" panel is open
   sel: {},                     // find id -> { start, end }
   view: {},                    // find id -> { start, end } of the zoomed waveform
@@ -119,7 +119,9 @@ async function togglePlay(id, mode, at) {
   if (!(await ensureResolved(f))) return;
   const t = trackOf(f);
   if (!t) return;
-  if (audio.src !== t.url) audio.src = t.url;
+  const src = await trackSrc(t).catch((e) => { setStatus(id, 'Couldn\'t load: ' + e.message, true); return null; });
+  if (!src) return;
+  if (audio.src !== src) audio.src = src;
   const sel = state.sel[id];
   stopAt = null;
   // mode: 'section' plays the selection from the start point; 'end' plays just the last
@@ -484,7 +486,7 @@ function licTag(l) {
 
 function resultRow(f) {
   const d = durationOf(f);
-  const meta = [f.sourceName, f.creator, f.year, f.tracks.length > 1 ? f.tracks.length + ' tracks' : '']
+  const meta = [f.sourceName, f.creator, f.year, f.packCount ? (f.tracks.length || f.packCount) + ' sounds' : f.tracks.length > 1 ? f.tracks.length + ' tracks' : '']
     .filter(Boolean).map(esc).join(' · ');
   const open = state.openId === f.id;
   const id = esc(f.id);
@@ -516,9 +518,19 @@ function grabPanel(f) {
   ensureSel(f);
   const s = state.sel[f.id], v = state.view[f.id];
   const id = esc(f.id);
-  const tracks = f.tracks.length > 1 ? `<label class="field">Track
-      <select data-act="track" data-id="${id}">${f.tracks.map((t, i) =>
-        `<option value="${i}" ${i === f.trackIndex ? 'selected' : ''}>${esc(t.title)}${t.duration ? ' (' + clock(t.duration) + ')' : ''}</option>`).join('')}</select></label>` : '';
+  // Sample packs group their sounds by folder (Kicks, Loops/90bpm…).
+  const option = (t, i) => `<option value="${i}" ${i === f.trackIndex ? 'selected' : ''}>${esc(t.title)}${t.duration ? ' (' + clock(t.duration) + ')' : ''}</option>`;
+  let options = '';
+  if (f.tracks.some((t) => t.folder)) {
+    let folder = null;
+    f.tracks.forEach((t, i) => {
+      if (t.folder !== folder) { options += (folder !== null ? '</optgroup>' : '') + `<optgroup label="${esc(t.folder || f.title)}">`; folder = t.folder; }
+      options += option(t, i);
+    });
+    options += '</optgroup>';
+  } else options = f.tracks.map(option).join('');
+  const tracks = f.tracks.length > 1 ? `<label class="field">${f.packCount ? 'Sound' : 'Track'}
+      <select data-act="track" data-id="${id}">${options}</select></label>` : '';
   const nudges = (which) => [['nudge-big-back', '«', '-0.1 s'], ['nudge-back', '‹', '-0.01 s'], ['nudge-fwd', '›', '+0.01 s'], ['nudge-big-fwd', '»', '+0.1 s']]
     .map(([act, sym, amt]) => `<button class="nudge" data-act="${act}" data-which="${which}" data-id="${id}" title="Move ${which} ${amt}" aria-label="Move ${which} ${amt}">${sym}</button>`).join('');
   const zooms = [['all', 'Whole clip'], ['sel', 'Selection'], ['start', 'Start'], ['end', 'End'], ['out', '−'], ['in', '+']]

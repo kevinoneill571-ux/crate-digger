@@ -1,0 +1,105 @@
+// Sounds inside sample pack ZIPs (SampleRadar, Goldbaby), without downloading the pack.
+// A ZIP keeps a list of its files at the very end. Crate-Digger reads that list (a few
+// KB), then fetches only the bytes of the sound you play or grab, and unpacks them here.
+// The packs' servers don't let web pages read them directly, so it all goes through the
+// /proxy address.
+//
+// A sound from a pack is a track with a `zip` field: { url, entry }. Use fetchTrack()
+// and trackSrc() (below) instead of fetch(track.url) and audio.src = track.url: they
+// work for every track, packed or not.
+
+const zipLists = new Map();   // ZIP address -> promise of its file list
+
+async function zipRange(url, range) {
+  const res = await fetch(viaProxy(url), { headers: { Range: 'bytes=' + range } });
+  if (res.status !== 206) throw new Error(res.ok ? 'The pack\'s server won\'t send part of the file.' : 'HTTP ' + res.status);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+// The files in a ZIP: { name, method, csize, nameBytes, local }.
+function zipList(url) {
+  if (!zipLists.has(url)) {
+    const p = (async () => {
+      const tail = await zipRange(url, '-65558');
+      const v = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+      let end = -1;
+      for (let i = tail.length - 22; i >= 0; i--) if (v.getUint32(i, true) === 0x06054b50) { end = i; break; }
+      if (end < 0) throw new Error('That pack isn\'t a ZIP file.');
+      const count = v.getUint16(end + 10, true), size = v.getUint32(end + 12, true), offset = v.getUint32(end + 16, true);
+      if (offset === 0xFFFFFFFF) throw new Error('That pack is too big for Crate-Digger to open.');
+      const dir = size <= end ? tail.subarray(end - size, end) : await zipRange(url, offset + '-' + (offset + size - 1));
+      const d = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
+      const text = new TextDecoder();
+      const files = [];
+      for (let n = 0, p = 0; n < count && p + 46 <= dir.length && d.getUint32(p, true) === 0x02014b50; n++) {
+        const nameBytes = d.getUint16(p + 28, true), extra = d.getUint16(p + 30, true), comment = d.getUint16(p + 32, true);
+        files.push({
+          name: text.decode(dir.subarray(p + 46, p + 46 + nameBytes)),
+          method: d.getUint16(p + 10, true), csize: d.getUint32(p + 20, true), nameBytes,
+          local: d.getUint32(p + 42, true)
+        });
+        p += 46 + nameBytes + extra + comment;
+      }
+      return files;
+    })();
+    p.catch(() => zipLists.delete(url));
+    zipLists.set(url, p);
+  }
+  return zipLists.get(url);
+}
+
+// One file's bytes, unpacked.
+async function zipFile(url, f) {
+  // Each file starts with a short header of its own; ask for a little extra to cover it.
+  let bytes = await zipRange(url, f.local + '-' + (f.local + 30 + f.nameBytes + 1024 + f.csize - 1));
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (v.getUint32(0, true) !== 0x04034b50) throw new Error('That sound is damaged in the pack.');
+  const start = 30 + v.getUint16(26, true) + v.getUint16(28, true);
+  if (start + f.csize > bytes.length) bytes = await zipRange(url, f.local + '-' + (f.local + start + f.csize - 1));
+  const packed = bytes.subarray(start, start + f.csize);
+  if (f.method === 0) return packed;
+  if (f.method !== 8) throw new Error('That sound is packed in a way Crate-Digger can\'t open.');
+  if (typeof DecompressionStream === 'undefined') throw new Error('This browser can\'t unpack ZIP files. Try the Mac app or Chrome.');
+  const out = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(out).arrayBuffer());
+}
+
+// The last few sounds pulled out of packs, kept so replaying one doesn't fetch it again.
+const packedSounds = new Map();   // track.url -> promise of a Blob
+const PACKED_KEEP = 24;
+
+function trackBlob(t) {
+  if (!packedSounds.has(t.url)) {
+    const p = zipFile(t.zip.url, t.zip.entry).then((bytes) => new Blob([bytes], { type: t.mime || 'audio/wav' }));
+    p.catch(() => packedSounds.delete(t.url));
+    packedSounds.set(t.url, p);
+    // Let go of the oldest ones (but never the one that's playing).
+    for (const [key] of packedSounds) {
+      if (packedSounds.size <= PACKED_KEEP) break;
+      const old = findTrackByUrl(key);
+      if (old && old.blobUrl && audio.src === old.blobUrl) continue;
+      if (old && old.blobUrl) { URL.revokeObjectURL(old.blobUrl); old.blobUrl = null; }
+      packedSounds.delete(key);
+    }
+  }
+  return packedSounds.get(t.url);
+}
+
+function findTrackByUrl(url) {
+  for (const f of state.finds) for (const t of f.tracks) if (t.url === url) return t;
+  return null;
+}
+
+// fetch() for a track, packed or not.
+async function fetchTrack(t, init) {
+  if (!t.zip) return fetch(t.url, init);
+  const blob = await trackBlob(t);
+  return new Response(blob, { headers: { 'Content-Type': blob.type, 'Content-Length': String(blob.size) } });
+}
+
+// An address the <audio> player can play, packed or not.
+async function trackSrc(t) {
+  if (!t.zip) return t.url;
+  if (!t.blobUrl) t.blobUrl = URL.createObjectURL(await trackBlob(t));
+  return t.blobUrl;
+}

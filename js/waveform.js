@@ -19,7 +19,7 @@ function loadWave(track, onProgress) {
 function waveIfReady(track) { const p = waveCache.get(track.url); return p && p.done ? p.value : null; }
 
 async function fetchAndDecode(track, onProgress) {
-  const res = await fetch(track.url);
+  const res = await fetchTrack(track);
   if (!res.ok) throw new Error('Download failed (HTTP ' + res.status + ')');
   const total = Number(res.headers.get('content-length')) || track.size || 0;
   const reader = res.body.getReader();
@@ -166,7 +166,7 @@ function peaksOf(data, bars) {
 function normalize(a) { let m = 0; for (const v of a) if (v > m) m = v; if (m > 0) for (let i = 0; i < a.length; i++) a[i] /= m; return a; }
 
 async function fullPeaks(track) {
-  const res = await fetch(track.url);
+  const res = await fetchTrack(track);
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const buf = await new OfflineAudioContext(1, 1, WAVE_RATE).decodeAudioData(await res.arrayBuffer());
   return peaksOf(mixToMono(buf), THUMB_BARS);
