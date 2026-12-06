@@ -85,7 +85,17 @@ Any sound can be added and exported. If you tick **Include credits.txt** when ex
 
 Crate-Digger searches **Internet Archive**, **Wikimedia Commons** and **Openverse** without any account. Openverse brings in full songs by independent artists from **Jamendo**, plus sounds from **Freesound**. You can switch each source on or off in the sidebar after a search.
 
-Jamendo doesn't let web pages read its files directly, so Crate-Digger fetches them through itself on your Mac (the `/proxy` address). It only does this for Jamendo. Most Jamendo songs are **Non-commercial**, so check the tag before you release a beat that uses one.
+It also searches these, with no account needed:
+
+- **Citizen DJ** (Library of Congress): the Library's free-to-use sample packs. Edison and vaudeville records, National Jukebox records from before 1923 (now public domain), interviews, dialect recordings, music boxes and more. Each record comes as excerpts of about 30 seconds, as WAVs. Most are **OK to release**. The Joe Smith interviews ask you to credit the copyright owner. Citizen DJ has no search of its own, so Crate-Digger carries a list of every record (`js/citizen-dj-index.js`). If Citizen DJ adds collections, run `ruby tools/citizen-dj-index.rb` to update it.
+- **UCSB Cylinders**: wax cylinder records from the 1890s to the 1920s, from UC Santa Barbara's Cylinder Audio Archive. Cylinders released before 1923 are free for any use, as long as you credit the UCSB Library (Crate-Digger puts that in `credits.txt`). For later cylinders, or ones dated only as a span reaching past 1922 ("between 1902 and 1928"), UCSB's transfers are CC BY-NC, so they're marked **Non-commercial**. Not every cylinder has been digitized, so results without audio drop out of the list as they're checked.
+- **NASA**: launches, mission audio and space sounds from NASA's media library. NASA's own work isn't copyrighted in the US. Don't use NASA's logo or suggest NASA endorses your track. Recordings credited to someone outside NASA are marked **License unclear**.
+
+**Europeana** (optional) has openly licensed recordings from Europe's libraries, archives and radio stations. It needs a free API key: ask for one at pro.europeana.eu/page/get-api (it's emailed to you) and paste it into **Settings**. It only brings in sound you're free to reuse (CC BY, CC BY-SA, CC0 or public domain). The files live on each museum's own website, and some of those block other sites from playing them, so those results are left out.
+
+Not included: the Library of Congress's **National Jukebox** site, whose recordings stream under a license from Sony and can't be downloaded (Citizen DJ's public-domain jukebox packs are fine). UCSB's **Discography of American Historical Recordings** (DAHR) is also out, because it asks every visitor to solve a "not a robot" puzzle. For **NOAA**, the **National Park Service** and **USGS** recordings, search Wikimedia Commons, which carries many of them.
+
+Jamendo and the UCSB Cylinder Archive don't let web pages read their files directly, so Crate-Digger fetches them through itself on your Mac (the `/proxy` address). It only does this for those two. Most Jamendo songs are **Non-commercial**, so check the tag before you release a beat that uses one.
 
 ## Freesound (optional)
 
@@ -96,7 +106,8 @@ Openverse already includes Freesound sounds. A free Freesound key gets you Frees
 - `index.html` is the page.
 - `img/logo.svg` is the logo on the home page (a drawing you can edit in any SVG editor).
 - `style.css` holds the colors and layout.
-- `js/sources.js` searches Internet Archive, Wikimedia Commons, Openverse and Freesound.
+- `js/sources.js` searches Internet Archive, Wikimedia Commons, Openverse, Citizen DJ, the UCSB Cylinder Archive, NASA, Europeana and Freesound.
+- `js/citizen-dj-index.js` lists every Citizen DJ record, for searching. `tools/citizen-dj-index.rb` makes it.
 - `js/waveform.js` loads and draws waveforms, and lines up exact cuts on long MP3s.
 - `js/analysis.js` works out the key, scale and BPM.
 - `js/stems.js` draws the Stem separation screen. `stems.rb` (browser version) and `live/stems-host.js` (Live device and Mac app) run mix[flow]'s engine.

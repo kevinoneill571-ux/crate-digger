@@ -10,7 +10,7 @@ const state = {
   loading: false,
   errors: [],                  // messages about sources that didn't answer
   finds: [],
-  sourceOn: { ia: true, wm: true, ov: true, fs: true },
+  sourceOn: { ia: true, wm: true, ov: true, cdj: true, ucsb: true, nasa: true, eu: true, fs: true },
   openId: null,                // the find whose "Grab section" panel is open
   sel: {},                     // find id -> { start, end }
   view: {},                    // find id -> { start, end } of the zoomed waveform
@@ -29,6 +29,7 @@ const state = {
   credits: true,
   settingsOpen: false,
   freesoundKey: localStorage.getItem('freesoundKey') || '',
+  europeanaKey: localStorage.getItem('europeanaKey') || '',
   live: false,                 // true inside the Max for Live device or the VST3/AU plugin
   host: 'live',                // 'live' (Max for Live device) or 'plugin' (VST3/AU in any DAW)
   liveWhere: localStorage.getItem('liveWhere') || 'session' // session | arrangement
@@ -51,6 +52,8 @@ const isShort = (f) => f.resolved && durationOf(f) != null && durationOf(f) <= S
 const playable = (f) => !f.resolveError && !(f.resolved && !f.tracks.length);
 const canExport = () => true; // every sound can be added and exported
 const sourceById = (id) => SOURCES.find((s) => s.id === id);
+// A source that needs an API key is only searched once its key is in Settings.
+const hasKey = (s) => !s.needsKey || !!state[s.keyName];
 
 // ---------- Searching ----------
 async function dig() {
@@ -63,9 +66,10 @@ async function dig() {
   render();
   const q = parseQuery(text);
   q.speech = state.speech;
-  const active = SOURCES.filter((s) => !s.needsKey || state.freesoundKey);
+  const active = SOURCES.filter(hasKey);
+  const keys = { freesound: state.freesoundKey, europeana: state.europeanaKey };
   const lists = await Promise.all(active.map((s) =>
-    s.search(q, 20, state.freesoundKey).catch((e) => { state.errors.push(s.name + ' didn\'t answer (' + e.message + ').'); return []; })));
+    s.search(q, 20, keys).catch((e) => { state.errors.push(s.name + ' didn\'t answer (' + e.message + ').'); return []; })));
   // Mix the sources together so one doesn't bury the others.
   const mixed = [];
   for (let i = 0; i < 20; i++) lists.forEach((l) => { if (l[i]) mixed.push(l[i]); });
@@ -416,7 +420,7 @@ function sidebar() {
   const nav = (act, label, on, extra) => `<button class="nav${on ? ' on' : ''}" data-act="${act}">${label}${extra || ''}</button>`;
   const sources = state.screen === 'results' ? `<div class="navlabel">Sources</div>` + SOURCES.map((s) => {
     const n = state.finds.filter((f) => f.source === s.id && playable(f)).length;
-    const off = s.needsKey && !state.freesoundKey;
+    const off = !hasKey(s);
     return `<label class="check navcheck ${off ? 'disabled' : ''}"><input type="checkbox" data-act="source" data-id="${s.id}" ${state.sourceOn[s.id] ? 'checked' : ''} ${off ? 'disabled' : ''}>
       <span>${s.name}</span><span class="muted small" data-srccount="${s.id}">${off ? 'needs key' : n}</span></label>`;
   }).join('') : '';
@@ -671,6 +675,9 @@ function settingsDialog() {
     <label class="field">Freesound API key
       <input type="text" name="fskey" value="${esc(state.freesoundKey)}" autocomplete="off" spellcheck="false"></label>
     <p class="muted small">Freesound has thousands of free loops and one-shots. To search it, make a free account at freesound.org, then go to freesound.org/apiv2/apply to get a key and paste it here. It's saved only on this computer.</p>
+    <label class="field">Europeana API key
+      <input type="text" name="eukey" value="${esc(state.europeanaKey)}" autocomplete="off" spellcheck="false"></label>
+    <p class="muted small">Europeana has openly licensed recordings from Europe's libraries, archives and radio stations. To search it, ask for a free key at pro.europeana.eu/page/get-api (it's emailed to you), then paste it here. It's saved only on this computer.</p>
     <div class="field">Sound check
       <div class="buttons"><button type="button" class="secondary" data-act="test-beep">Play test beep</button>
       <span class="muted small">No beep? Check your Mac's volume, and that this Chrome tab isn't muted.</span></div></div>
@@ -766,6 +773,8 @@ app.addEventListener('submit', (e) => {
   if (form.dataset.form === 'settings') {
     state.freesoundKey = form.fskey.value.trim();
     localStorage.setItem('freesoundKey', state.freesoundKey);
+    state.europeanaKey = form.eukey.value.trim();
+    localStorage.setItem('europeanaKey', state.europeanaKey);
     state.settingsOpen = false; render();
   }
 });

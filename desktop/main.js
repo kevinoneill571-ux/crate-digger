@@ -51,12 +51,12 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const here = new URL(req.url);
-    // Jamendo files can't be read by a web page directly, so the app fetches them here.
-    // Only Jamendo addresses are passed through.
+    // Jamendo files and the UCSB Cylinder Archive (its search pages and its audio) can't be
+    // read by a web page directly, so the app fetches them here. Only those addresses pass.
     if (here.pathname === '/proxy') {
       let target;
       try { target = new URL(here.searchParams.get('url')); } catch (e) { return new Response('Not allowed', { status: 403 }); }
-      if (target.protocol !== 'https:' || !/(^|\.)jamendo\.com$/.test(target.hostname)) return new Response('Not allowed', { status: 403 });
+      if (target.protocol !== 'https:' || !/(^|\.)jamendo\.com$|^cylinders\.library\.ucsb\.edu$|^cylinders\.s3-us-west-2\.amazonaws\.com$/.test(target.hostname)) return new Response('Not allowed', { status: 403 });
       const range = req.headers.get('range');
       return net.fetch(target.href, { headers: range ? { Range: range } : {}, bypassCustomProtocolHandlers: true });
     }

@@ -16,14 +16,14 @@ server.mount_proc('/') do |req, res|
   WEBrick::HTTPServlet::FileHandler.new(server, root).service(req, res)
   res['Cache-Control'] = 'no-store'
 end
-# Jamendo files can't be read by a web page directly, so the app asks for them here.
-# Only Jamendo addresses are passed through.
-JAMENDO = /(\A|\.)jamendo\.com\z/
+# Jamendo files and the UCSB Cylinder Archive (its search pages and its audio) can't be
+# read by a web page directly, so the app asks for them here. Only those addresses pass.
+PROXY_HOSTS = /(\A|\.)jamendo\.com\z|\Acylinders\.library\.ucsb\.edu\z|\Acylinders\.s3-us-west-2\.amazonaws\.com\z/
 server.mount_proc('/proxy') do |req, res|
   res['Cache-Control'] = 'no-store'
   target = (URI(req.query['url'].to_s) rescue nil)
   3.times do
-    unless target.is_a?(URI::HTTPS) && target.host =~ JAMENDO
+    unless target.is_a?(URI::HTTPS) && target.host =~ PROXY_HOSTS
       res.status = 403; res.body = 'Not allowed'; break
     end
     http = Net::HTTP.new(target.host, 443)

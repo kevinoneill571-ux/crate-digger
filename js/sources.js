@@ -1,6 +1,7 @@
 // Where Crate-Digger looks for sounds.
 // Each source turns a search into a list of "finds" that all have the same shape:
 // { id, source, title, creator, year, duration, license, pageUrl, tracks, trackIndex, resolved }
+// Sources that need an API key say so (needsKey) and name the setting it's kept in (keyName).
 
 const STOPWORDS = new Set(('a an and the of with for in on to some sound sounds sample samples ' +
   'loop loops style type kind like that this from by').split(' '));
@@ -198,8 +199,9 @@ const WikimediaCommons = {
 
 // ---------- Freesound (needs a free API key) ----------
 const Freesound = {
-  id: 'fs', name: 'Freesound', needsKey: true,
-  async search(q, limit = 20, key) {
+  id: 'fs', name: 'Freesound', needsKey: true, keyName: 'freesoundKey',
+  async search(q, limit = 20, keys = {}) {
+    const key = keys.freesound;
     if (!key) return [];
     // Freesound's own tags include feel words like "dusty", so keep the full search here.
     const url = 'https://freesound.org/apiv2/search/text/?query=' + encodeURIComponent(q.words.join(' ')) +
@@ -231,7 +233,8 @@ function viaProxy(url) { return new URL("/proxy?url=" + encodeURIComponent(url),
 
 const Openverse = {
   id: "ov", name: "Openverse", needsKey: false,
-  async search(q, limit = 20, key) {
+  async search(q, limit = 20, keys = {}) {
+    const key = keys.freesound;
     // With a Freesound key, Freesound has its own source, so only add Jamendo here.
     // Jamendo is all music, so spoken word searches only look in Freesound.
     if (q.speech && key) return [];
@@ -265,4 +268,246 @@ const Openverse = {
   async resolve(find) { return find; }
 };
 
-const SOURCES = [InternetArchive, WikimediaCommons, Openverse, Freesound];
+// ---------- Citizen DJ (Library of Congress, no key needed) ----------
+// The Library of Congress's free-to-use sample packs: Edison and variety stage records,
+// National Jukebox records that are now public domain, interviews, dialect recordings,
+// music boxes and more. Citizen DJ has no search, so Crate-Digger carries a list of
+// every record (js/citizen-dj-index.js, made by tools/citizen-dj-index.rb) and searches
+// that. Each record comes as excerpts of about 30 seconds, as WAVs.
+const CDJ_FILES = 'https://s3.amazonaws.com/citizen-dj-assets.labs.loc.gov/audio/samplepacks/';
+// The talking collections, for spoken word searches.
+const CDJ_SPEECH = /joe-smith|tony-schwartz|dialect/;
+
+const CitizenDJ = {
+  id: 'cdj', name: 'Citizen DJ (LOC)', needsKey: false,
+  async search(q, limit = 20) {
+    if (typeof CITIZEN_DJ === 'undefined') return [];
+    const { collections, items } = CITIZEN_DJ;
+    const escape = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const run = async (words, joiner) => {
+      const tests = words.map((w) => new RegExp('\\b' + escape(w), 'i'));
+      const hits = [];
+      for (const it of items) {
+        const c = collections[it.c];
+        if (q.speech && !CDJ_SPEECH.test(c.uid)) continue;
+        const y = Number(it.y);
+        if (q.yearFrom && !(y >= q.yearFrom && y <= q.yearTo)) continue;
+        const text = it.t + ' ' + it.w + ' ' + c.name;
+        const n = tests.filter((t) => t.test(text)).length;
+        if (joiner === 'AND' ? n === tests.length : n > 0) hits.push({ it, n, id: it.c + ':' + (it.u || it.x[0][0]) });
+      }
+      // Most words matched first, then titles that match over ones that only match tags.
+      return hits.sort((a, b) => b.n - a.n || (tests.some((t) => t.test(b.it.t)) - tests.some((t) => t.test(a.it.t)))).slice(0, limit);
+    };
+    const hits = await withFallback(q, 8, run);
+    return hits.slice(0, limit).map(({ it, id }) => {
+      const c = collections[it.c];
+      const useUrl = 'https://citizen-dj.labs.loc.gov/' + c.uid + '/use/';
+      const credit = /attribution/i.test(c.rights);
+      return {
+        id: 'cdj:' + id,
+        source: 'cdj', sourceName: 'Citizen DJ',
+        title: it.t,
+        creator: c.name,
+        year: it.y || '',
+        duration: null,
+        license: credit
+          ? { tier: 'credit', label: 'CREDIT', note: 'Free to use if you credit the copyright owner (see the Library of Congress page).', text: c.rights, url: useUrl }
+          : { tier: 'clear', label: 'PUBLIC DOMAIN', note: 'Free to use, even commercially. The Library of Congress suggests crediting it.', text: c.rights, url: useUrl },
+        pageUrl: it.u ? 'https://www.loc.gov/item/' + it.u + '/' : useUrl,
+        tracks: it.x.map(([file, at]) => ({
+          name: file + '.wav', title: 'Excerpt from ' + at.replace(/^0(\d:)/, '$1'), duration: null, size: null,
+          url: CDJ_FILES + c.uid + '/' + encodeURIComponent(file) + '.wav', mime: 'audio/wav'
+        })),
+        trackIndex: 0, resolved: true
+      };
+    });
+  },
+  async resolve(find) { return find; }
+};
+
+// ---------- UCSB Cylinder Audio Archive (no key needed) ----------
+// Wax cylinder records from the 1890s to the 1920s, digitized by UC Santa Barbara.
+// Cylinders released before 1923 are free for any use, and UCSB asks to be credited.
+// Its transfers of later cylinders are CC BY-NC 2.5, so those are marked non-commercial.
+// The archive has no search API, so Crate-Digger reads its search pages (through the
+// /proxy address, as web pages can't read them directly). Not every cylinder has been
+// digitized, so each result's page is checked for audio, and ones without are dropped.
+const UCSB = 'https://cylinders.library.ucsb.edu/';
+
+async function ucsbPage(url) {
+  const res = await fetch(viaProxy(url));
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return new DOMParser().parseFromString(await res.text(), 'text/html');
+}
+
+// The archive gives years as "1908", "between 1902 and 1928" or "189-?" (the 1890s).
+function ucsbYears(text) {
+  const years = (String(text || '').match(/\b1[89]\d\d\b/g) || []).map(Number);
+  const decade = String(text || '').match(/\b(1[89]\d)-/);
+  if (!years.length && decade) return [Number(decade[1] + '0'), Number(decade[1] + '9')];
+  return years;
+}
+const ucsbYearLabel = (text) => {
+  const y = ucsbYears(text);
+  return !y.length ? '' : Math.min(...y) === Math.max(...y) ? String(y[0]) : Math.min(...y) + '–' + Math.max(...y);
+};
+
+function ucsbLicense(yearText) {
+  // A span like "between 1902 and 1928" might be after 1922, so it goes by the last year.
+  const years = ucsbYears(yearText);
+  const last = years.length ? Math.max(...years) : 0;
+  const url = UCSB + 'licensing.php';
+  return last && last <= 1922
+    ? { tier: 'credit', label: 'CREDIT', note: 'Released before 1923: free for any use, even commercial. Credit the UCSB Library.', text: 'Public domain recording. Courtesy of the UCSB Library, Cylinder Audio Archive', url }
+    : { tier: 'limited', label: 'NON-COMMERCIAL', note: 'Released after 1922 or undated: UCSB\'s transfer is CC BY-NC 2.5. Fine for practice, not for beats you sell or release.', text: 'CC BY-NC 2.5, UCSB Library, Cylinder Audio Archive', url };
+}
+
+const UCSBCylinders = {
+  id: 'ucsb', name: 'UCSB Cylinders', needsKey: false,
+  async search(q, limit = 20) {
+    // The archive's search needs every word to match, and can't do "any word".
+    const run = async (words, joiner) => {
+      if (joiner === 'OR' || !words.length) return [];
+      const terms = words.concat(q.yearFrom && q.yearFrom === q.yearTo ? [String(q.yearFrom)] : []);
+      const doc = await ucsbPage(UCSB + 'search.php?nq=1&query_type=keyword&query=' + encodeURIComponent(terms.join(' ')));
+      return [...doc.querySelectorAll('.result-row')].map((row) => {
+        const link = row.querySelector('a[href*="detail.php"]');
+        const mms = link && (link.getAttribute('href').match(/query=(\d+)/) || [])[1];
+        const field = (label) => {
+          const l = [...row.querySelectorAll('.data-label')].find((el) => el.textContent.trim().toLowerCase().startsWith(label));
+          const entry = l && l.closest('.pure-g').querySelector('.data-entry');
+          return entry ? entry.textContent.replace(/\s+/g, ' ').trim() : '';
+        };
+        return { id: mms, title: field('title').replace(/^[\s:]+|[\s.]+$/g, ''), creator: field('performer').replace(/\.$/, ''), year: field('release year') };
+      }).filter((r) => r.id);
+    };
+    let rows = await withFallback(q, 8, run);
+    if (q.yearFrom) rows = rows.filter((r) => { const y = ucsbYears(r.year)[0]; return y >= q.yearFrom && y <= q.yearTo; });
+    return rows.slice(0, limit).map((r) => ({
+      id: 'ucsb:' + r.id,
+      source: 'ucsb', sourceName: 'UCSB Cylinders',
+      title: r.title || 'Untitled cylinder',
+      creator: r.creator.slice(0, 80),
+      year: ucsbYearLabel(r.year),
+      duration: null,
+      license: ucsbLicense(r.year),
+      pageUrl: UCSB + 'detail.php?query_type=mms_id&query=' + r.id,
+      mms: r.id,
+      tracks: [], trackIndex: 0, resolved: false
+    }));
+  },
+  // Look for the cylinder's audio (some have more than one take).
+  async resolve(find) {
+    const doc = await ucsbPage(find.pageUrl);
+    const srcs = [...new Set([...doc.querySelectorAll('audio[src]')].map((a) => a.getAttribute('src')))];
+    find.tracks = srcs.filter((s) => /^https:\/\/cylinders\.s3-us-west-2\.amazonaws\.com\//.test(s)).map((s, i, all) => ({
+      name: s.split('/').pop(),
+      title: all.length > 1 ? 'Take ' + (i + 1) : find.title,
+      duration: null, size: null, url: viaProxy(s), mime: 'audio/mpeg'
+    }));
+    find.resolved = true;
+    return find;
+  }
+};
+
+// ---------- NASA (no key needed) ----------
+// NASA's audio library: launches, mission audio, space sounds, Artemis recordings.
+// Work by NASA itself isn't copyrighted in the US. NASA asks that you don't use its logo
+// or suggest it endorses your track. Anything NASA marks with another copyright holder's
+// name (or credits to someone outside NASA) is marked "license unclear" instead.
+const NASA = {
+  id: 'nasa', name: 'NASA', needsKey: false,
+  async search(q, limit = 20) {
+    // NASA's search matches any of the words, best matches first, so one search is enough.
+    let url = 'https://images-api.nasa.gov/search?media_type=audio&page_size=' + limit +
+      '&q=' + encodeURIComponent(q.words.join(' '));
+    if (q.yearFrom) url += `&year_start=${q.yearFrom}&year_end=${q.yearTo}`;
+    let items = ((await getJSON(url)).collection || {}).items || [];
+    if (!items.length && q.core.length < q.words.length)
+      items = ((await getJSON(url.replace(/&q=[^&]*/, '&q=' + encodeURIComponent(q.core.join(' '))))).collection || {}).items || [];
+    return items.filter((it) => it.data && it.data[0]).slice(0, limit).map((it) => {
+      const d = it.data[0];
+      const credit = [d.photographer, d.secondary_creator].filter(Boolean).join(', ');
+      const outside = /©|copyright|courtesy/i.test((d.description || '') + ' ' + credit) || (credit && !/nasa/i.test(credit));
+      return {
+        id: 'nasa:' + d.nasa_id,
+        source: 'nasa', sourceName: 'NASA',
+        title: String(d.title || d.nasa_id).replace(/\s*-\s*$/, '').replace(/\.(mp3|wav|m4a)$/i, ''),
+        creator: credit || d.center || 'NASA',
+        year: (d.date_created || '').slice(0, 4),
+        duration: null,
+        license: outside
+          ? { tier: 'unclear', label: 'UNCLEAR', note: 'Credited to someone outside NASA, so it may be copyrighted. Preview only.', text: credit, url: 'https://www.nasa.gov/nasa-brand-center/images-and-media/' }
+          : { tier: 'clear', label: 'PUBLIC DOMAIN', note: 'NASA audio isn\'t copyrighted in the US. Don\'t use NASA\'s logo or suggest NASA endorses your track.', text: 'NASA media (not copyrighted)', url: 'https://www.nasa.gov/nasa-brand-center/images-and-media/' },
+        pageUrl: 'https://images.nasa.gov/details/' + encodeURIComponent(d.nasa_id),
+        collectionUrl: it.href,
+        tracks: [], trackIndex: 0, resolved: false
+      };
+    });
+  },
+  // Each item lists its files: pick an MP3 (a WAV original can be hundreds of MB).
+  async resolve(find) {
+    const files = (await getJSON(find.collectionUrl)).map((u) => u.replace(/^http:/, 'https:'));
+    const rank = (u) => (/~orig\.mp3$/i.test(u) ? 0 : /~128k\.mp3$/i.test(u) ? 1 : /\.mp3$/i.test(u) ? 2 : /\.m4a$/i.test(u) ? 3 : /\.wav$/i.test(u) ? 4 : 9);
+    const best = files.filter((u) => rank(u) < 9).sort((a, b) => rank(a) - rank(b))[0];
+    find.tracks = best ? [{
+      name: decodeURIComponent(best.split('/').pop()), title: find.title, duration: null, size: null,
+      url: encodeURI(decodeURI(best)), mime: /\.mp3$/i.test(best) ? 'audio/mpeg' : 'audio/other'
+    }] : [];
+    find.resolved = true;
+    return find;
+  }
+};
+
+// ---------- Europeana (needs a free API key) ----------
+// Europe's libraries, archives and radio stations. Only openly licensed sound is asked
+// for (CC BY, CC BY-SA, CC0 or public domain). Its files live on each museum's own
+// website, and some of those don't let other pages play them, so results whose file
+// can't be reached are left out.
+const Europeana = {
+  id: 'eu', name: 'Europeana', needsKey: true, keyName: 'europeanaKey',
+  async search(q, limit = 20, keys = {}) {
+    if (!keys.europeana) return [];
+    const run = async (words, joiner) => {
+      let query = words.map((w) => w.replace(/[^\p{L}\p{N}-]/gu, '')).filter(Boolean).join(joiner === 'OR' ? ' OR ' : ' AND ') || '*';
+      if (q.speech) query = '(' + query + ') AND (speech OR talk OR interview OR lecture OR poem OR poetry OR sermon OR address)';
+      let url = 'https://api.europeana.eu/record/v2/search.json?wskey=' + encodeURIComponent(keys.europeana) +
+        '&query=' + encodeURIComponent(query) + '&qf=TYPE:SOUND&reusability=open&media=true&profile=rich&rows=' + (limit + 10);
+      if (q.yearFrom) url += '&qf=' + encodeURIComponent(`YEAR:[${q.yearFrom} TO ${q.yearTo}]`);
+      return ((await getJSON(url, 1)).items || []).filter((r) => r.edmIsShownBy && r.edmIsShownBy[0]);
+    };
+    const found = await withFallback(q, 8, run);
+    // Keep the ones whose file actually answers (in a few seconds). Only the first reply
+    // is read: the download stops as soon as the file says what it is.
+    const reachable = await Promise.all(found.map(async (r) => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 4000);
+      try {
+        const res = await fetch(r.edmIsShownBy[0], { signal: ctl.signal });
+        ctl.abort();
+        return res.ok && /audio|octet-stream|ogg/i.test(res.headers.get('content-type') || '');
+      } catch (e) { return false; } finally { clearTimeout(timer); }
+    }));
+    const first = (v) => (Array.isArray(v) ? v[0] : v) || '';
+    return found.filter((r, i) => reachable[i]).slice(0, limit).map((r) => {
+      const file = r.edmIsShownBy[0], rights = first(r.rights);
+      const lic = classifyLicense(rights);
+      return {
+        id: 'eu:' + r.id,
+        source: 'eu', sourceName: 'Europeana',
+        title: String(first(r.title) || 'Untitled'),
+        creator: String(first(r.dcCreator) || first(r.dataProvider)).slice(0, 80),
+        year: String(first(r.year)),
+        duration: null,
+        license: Object.assign(lic, { url: rights, text: rights.replace(/^https?:\/\/(creativecommons\.org\/)?/, '').replace(/\/$/, '') }),
+        pageUrl: 'https://www.europeana.eu/item' + r.id,
+        tracks: [{ name: file.split('/').pop().split('?')[0], title: String(first(r.title) || 'Untitled'), duration: null, size: null, url: file, mime: /\.mp3/i.test(file) ? 'audio/mpeg' : 'audio/other' }],
+        trackIndex: 0, resolved: true
+      };
+    });
+  },
+  async resolve(find) { return find; }
+};
+
+const SOURCES = [InternetArchive, WikimediaCommons, Openverse, CitizenDJ, UCSBCylinders, NASA, Europeana, Freesound];
