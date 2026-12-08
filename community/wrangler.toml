@@ -1,0 +1,26 @@
+# Crate-Digger Community: the online part of Community packs (see README.md here).
+name = "crate-digger-community"
+main = "src/worker.js"
+compatibility_date = "2026-10-01"
+
+# Where the packs (ZIPs) and cover pictures are kept.
+[[r2_buckets]]
+binding = "PACKS"
+bucket_name = "crate-digger-packs"
+
+# The list of packs, uploaders (invite codes) and reports.
+[[d1_databases]]
+binding = "DB"
+database_name = "crate-digger-community"
+database_id = "REPLACE-AT-SETUP"
+migrations_dir = "migrations"
+
+[vars]
+# Resend's shared sender address works without a domain of your own, for emails to
+# the address your Resend account uses.
+FROM_EMAIL = "Crate-Digger <onboarding@resend.dev>"
+
+# Secrets, set with "npx wrangler secret put NAME" (never written here):
+#   ADMIN_KEY       the reviewer key you type into Crate-Digger's Settings
+#   ADMIN_EMAIL     where "new pack" and "report" emails go
+#   RESEND_API_KEY  from your Resend account

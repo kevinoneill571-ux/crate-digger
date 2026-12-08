@@ -1,0 +1,12 @@
+{
+  "name": "crate-digger-community",
+  "private": true,
+  "description": "The online part of Crate-Digger's Community packs (a Cloudflare Worker).",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

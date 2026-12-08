@@ -66,7 +66,7 @@ async function addLocalFiles(files, to) {
 // Drag files from Finder anywhere onto the window. On the Stems screen they go straight in.
 let dragDepth = 0;
 const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-document.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; dragDepth++; document.body.classList.add('dropping'); });
+document.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; dragDepth++; document.body.classList.add('dropping'); document.body.classList.toggle('droppack', communityDropping()); });
 document.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping'); } });
 document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
 document.addEventListener('drop', (e) => {
@@ -74,5 +74,6 @@ document.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   document.body.classList.remove('dropping');
+  if (communityDropping()) { cmDrop(e.dataTransfer); return; }   // a pack, on the Upload screen (js/community.js)
   addLocalFiles([...e.dataTransfer.files], state.screen === 'stems' ? 'stems' : 'crate');
 });

@@ -11,7 +11,11 @@
 const zipLists = new Map();   // ZIP address -> promise of its file list
 
 async function zipRange(url, range) {
-  const res = await fetch(viaProxy(url), { headers: { Range: 'bytes=' + range } });
+  // Community packs (js/community.js) come straight from Crate-Digger's own service.
+  const direct = typeof communityRequest === 'function' && communityRequest(url);
+  const res = direct
+    ? await fetch(direct.url, { headers: Object.assign({ Range: 'bytes=' + range }, direct.headers) })
+    : await fetch(viaProxy(url), { headers: { Range: 'bytes=' + range } });
   if (res.status !== 206) throw new Error(res.ok ? 'The pack\'s server won\'t send part of the file.' : 'HTTP ' + res.status);
   return new Uint8Array(await res.arrayBuffer());
 }
@@ -74,7 +78,9 @@ function trackBlob(t) {
   if (!packedSounds.has(t.url)) {
     const p = t.aiff
       ? fetch(t.url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then((b) => new Blob([aiffToWav(b)], { type: 'audio/wav' }))
-      : zipFile(t.zip.url, t.zip.entry).then((bytes) => new Blob([bytes], { type: t.mime || 'audio/wav' }));
+      : zipFile(t.zip.url, t.zip.entry).then((bytes) => /\.aiff?$/i.test(t.zip.entry.name)
+        ? new Blob([aiffToWav(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))], { type: 'audio/wav' })
+        : new Blob([bytes], { type: t.mime || 'audio/wav' }));
     p.catch(() => packedSounds.delete(t.url));
     packedSounds.set(t.url, p);
     // Let go of the oldest ones (but never the one that's playing).
@@ -90,7 +96,7 @@ function trackBlob(t) {
 }
 
 function findTrackByUrl(url) {
-  for (const f of [...state.finds, ...folderFinds.values()]) for (const t of f.tracks) if (t.url === url) return t;
+  for (const f of [...state.finds, ...folderFinds.values(), ...communityFinds.values()]) for (const t of f.tracks) if (t.url === url) return t;
   return null;
 }
 

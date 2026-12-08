@@ -517,7 +517,7 @@ const Europeana = {
 // mustn't be shared on. Each pack is one ZIP, so Crate-Digger carries a list of the
 // packs (js/packs-index.js, made by tools/packs-index.rb), finds packs by name and by
 // the names of the sounds inside, and pulls single sounds out of the ZIP (js/zip.js).
-const PACK_AUDIO = /\.(wav|mp3|flac|ogg)$/i;
+const PACK_AUDIO = /\.(wav|aif|aiff|mp3|flac|ogg)$/i;
 
 function packSource(id, site, name, maker, license) {
   return {
@@ -567,7 +567,7 @@ function packSource(id, site, name, maker, license) {
           name: path.split('/').pop(), title: path.slice(cut + 1).replace(PACK_AUDIO, ''),
           folder: cut > 0 ? path.slice(0, cut) : '',
           duration: null, size: null, url: 'pack:' + find.zipUrl + '#' + f.name,
-          mime: /\.mp3$/i.test(f.name) ? 'audio/mpeg' : /\.wav$/i.test(f.name) ? 'audio/wav' : 'audio/other',
+          mime: /\.mp3$/i.test(f.name) ? 'audio/mpeg' : /\.wav$/i.test(f.name) ? 'audio/wav' : /\.aiff?$/i.test(f.name) ? 'audio/aiff' : 'audio/other',
           zip: { url: find.zipUrl, entry: f }
         };
       });

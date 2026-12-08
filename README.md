@@ -78,6 +78,16 @@ The models are the same three mix[flow] offers:
 
 The first time you use a model it downloads it (a few hundred MB). Stems that come out almost silent start unticked. Stem files are kept in a temporary folder only until you remove them or quit, so export the ones you want to keep.
 
+## Community packs
+
+**Community** (in the sidebar) is free packs made by producers, shared through Crate-Digger's own small online service. Anyone can dig them, with no account: the Community screen lists the packs, a pack's page lists its sounds (each one works like any search result: play, trim, crate, export, send to your DAW), and your searches look inside them too. Only the sound you play is downloaded. **Download whole pack** gets the ZIP, and **Report this pack** tells the person who runs Community about sounds that look taken from somewhere else.
+
+Every pack is **CC0** (use it in anything, no credit needed) or **CC BY** (use it in anything, credit the maker; Crate-Digger puts the credit in `credits.txt`). Both allow music you sell.
+
+**Uploading is invite-only for now.** Uploaders don't make an account: the person who runs Community gives each one an **invite code**, which they type on the Upload screen. A pack is a folder or ZIP of WAV, AIFF or FLAC sounds (field recordings are fine if you recorded them), up to 500 MB. Crate-Digger checks the files, then the pack waits for a person to listen before it goes live. Uploaders see their packs' status on the Upload screen and can remove them.
+
+**Running it** (only the owner needs this). The online part is in `community/` and runs on Cloudflare, with Resend sending you an email for each new pack and each report. Setting it up is in `community/README.md`. Type your **reviewer key** into **Settings** and Community gets a **Review** screen: listen to new packs and approve or reject them, see reports and pause packs, and make invite codes. Until the service is online, the Community parts of Crate-Digger stay hidden.
+
 ## Where samples came from
 
 Any sound can be added and exported. If you tick **Include credits.txt** when exporting, the file lists each sample's source page and the license the uploader gave (if any). That's handy if you ever need to clear a sample before releasing a beat.
@@ -114,7 +124,8 @@ Openverse already includes Freesound sounds. A free Freesound key gets you Frees
 - `js/sources.js` searches Internet Archive, Wikimedia Commons, Openverse, Citizen DJ, the UCSB Cylinder Archive, NASA, SampleRadar, Goldbaby, Europeana and Freesound.
 - `js/citizen-dj-index.js` lists every Citizen DJ record, for searching. `tools/citizen-dj-index.rb` makes it.
 - `js/packs-index.js` lists the SampleRadar and Goldbaby packs, for searching. `tools/packs-index.rb` makes it.
-- `js/zip.js` pulls single sounds out of a pack's ZIP without downloading the whole pack, and turns AIFF files from your folders into WAV.
+- `js/zip.js` pulls single sounds out of a pack's ZIP without downloading the whole pack, and turns AIFF files (in your folders or in packs) into WAV.
+- `js/community.js` is Community packs: browsing, a pack's page, uploading and reviewing. `community/` is the online service it talks to (a Cloudflare Worker, see `community/README.md`).
 - `js/folders.js` is your sample folders in the sidebar. `folders.rb` (browser version) and `live/folders-host.js` (Mac app, Live device and plugin) list and read them.
 - `js/waveform.js` loads and draws waveforms, and lines up exact cuts on long MP3s.
 - `js/analysis.js` works out the key, scale and BPM.

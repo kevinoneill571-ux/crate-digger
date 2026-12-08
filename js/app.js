@@ -4,13 +4,13 @@
 const SHORT_SAMPLE_SECONDS = 30;
 
 const state = {
-  screen: 'search',            // search | results | folder | stems | done
+  screen: 'search',            // search | results | folder | community | stems | done
   query: '',
   speech: false,               // "Spoken word & speeches": search for talking, not music
   loading: false,
   errors: [],                  // messages about sources that didn't answer
   finds: [],
-  sourceOn: { ia: true, wm: true, ov: true, cdj: true, ucsb: true, nasa: true, sr: true, gb: true, eu: true, fs: true },
+  sourceOn: { cm: true, ia: true, wm: true, ov: true, cdj: true, ucsb: true, nasa: true, sr: true, gb: true, eu: true, fs: true },
   openId: null,                // the find whose "Grab section" panel is open
   sel: {},                     // find id -> { start, end }
   view: {},                    // find id -> { start, end } of the zoomed waveform
@@ -48,7 +48,7 @@ let stopAt = null; // when playing a section, stop here
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-const findById = (id) => state.finds.find((f) => f.id === id) || state.mine.find((f) => f.id === id) || folderFinds.get(id);
+const findById = (id) => state.finds.find((f) => f.id === id) || state.mine.find((f) => f.id === id) || folderFinds.get(id) || communityFinds.get(id);
 const trackOf = (f) => f.tracks[f.trackIndex] || null;
 const durationOf = (f) => (trackOf(f) && trackOf(f).duration) || f.duration || null;
 const isShort = (f) => f.resolved && durationOf(f) != null && durationOf(f) <= SHORT_SAMPLE_SECONDS && f.tracks.length <= 1;
@@ -358,7 +358,7 @@ function crateItemFrom(f, whole) {
   const start = whole ? 0 : s.start, end = whole ? (durationOf(f) || 0) : s.end;
   return {
     key: f.id + '#' + f.trackIndex + '@' + (whole ? 'all' : start.toFixed(3) + '-' + end.toFixed(3)),
-    findId: f.id, title: f.tracks.length > 1 ? t.title : f.title, album: f.tracks.length > 1 ? f.title : '', creator: f.creator,
+    findId: f.id, title: f.tracks.length > 1 ? t.title : f.title, album: f.tracks.length > 1 ? f.title : (f.album || ''), creator: f.creator,
     sourceName: f.sourceName, pageUrl: f.pageUrl, license: f.license, track: t, start, end, whole,
     local: f.local, localFile: f.localFile
   };
@@ -442,6 +442,7 @@ function sidebar() {
     <a href="#" class="brand" data-act="home">${ICON.logo}<span>Crate-Digger</span></a>
     ${nav('home', 'Home', state.screen === 'search')}
     ${nav('show-crate', 'Crate', false, state.crate.length ? `<span class="pill">${state.crate.length}</span>` : '')}
+    ${communityNav()}
     ${nav('stems', 'Stem separation', state.screen === 'stems', state.stems.jobs.length ? `<span class="pill">${state.stems.jobs.length}</span>` : '')}
     ${nav('settings', 'Settings', state.settingsOpen)}
     ${sources}
@@ -498,7 +499,7 @@ function licTag(l) {
 
 function resultRow(f) {
   const d = durationOf(f);
-  const meta = [f.sourceName, f.creator, f.year, f.packCount ? (f.tracks.length || f.packCount) + ' sounds' : f.tracks.length > 1 ? f.tracks.length + ' tracks' : '']
+  const meta = f.meta != null ? esc(f.meta) : [f.sourceName, f.creator, f.year, f.packCount ? (f.tracks.length || f.packCount) + ' sounds' : f.tracks.length > 1 ? f.tracks.length + ' tracks' : '']
     .filter(Boolean).map(esc).join(' · ');
   const open = state.openId === f.id;
   const id = esc(f.id);
@@ -702,6 +703,9 @@ function settingsDialog() {
     <label class="field">Europeana API key
       <input type="text" name="eukey" value="${esc(state.europeanaKey)}" autocomplete="off" spellcheck="false"></label>
     <p class="muted small">Europeana has openly licensed recordings from Europe's libraries, archives and radio stations. To search it, ask for a free key at pro.europeana.eu/page/get-api (it's emailed to you), then paste it here. It's saved only on this computer.</p>
+    ${communityBase() ? `<label class="field">Community reviewer key
+      <input type="text" name="cmkey" value="${esc(cm.adminKey)}" autocomplete="off" spellcheck="false"></label>
+    <p class="muted small">Only for the person who runs Crate-Digger's Community packs: with the key, Community gets a Review screen for new packs, reports and invite codes. Everyone else can leave this empty.</p>` : ''}
     <div class="field">Sound check
       <div class="buttons"><button type="button" class="secondary" data-act="test-beep">Play test beep</button>
       <span class="muted small">No beep? Check your Mac's volume, and that this Chrome tab isn't muted.</span></div></div>
@@ -729,7 +733,7 @@ function doneScreen() {
 function render() {
   const focusId = document.activeElement && document.activeElement.id;
   app.innerHTML = `<div class="shell">${sidebar()}<div class="main">${topbar()}` +
-    (state.screen === 'search' ? searchScreen() : state.screen === 'done' ? doneScreen() : state.screen === 'stems' ? stemsScreen() : state.screen === 'folder' ? folderScreen() : resultsScreen()) +
+    (state.screen === 'search' ? searchScreen() : state.screen === 'done' ? doneScreen() : state.screen === 'stems' ? stemsScreen() : state.screen === 'folder' ? folderScreen() : state.screen === 'community' ? communityScreen() : resultsScreen()) +
     `</div></div>` + playerBar() + exportDialog() + settingsDialog();
   refreshPlayButtons();
   if (state.screen === 'stems') { drawStemThumbs(); refreshStemButtons(); }
@@ -802,6 +806,11 @@ app.addEventListener('submit', (e) => {
     localStorage.setItem('freesoundKey', state.freesoundKey);
     state.europeanaKey = form.eukey.value.trim();
     localStorage.setItem('europeanaKey', state.europeanaKey);
+    if (form.cmkey) {
+      cm.adminKey = form.cmkey.value.trim();
+      if (cm.adminKey) localStorage.setItem('communityKey', cm.adminKey); else localStorage.removeItem('communityKey');
+      cm.review = null;
+    }
     state.settingsOpen = false; render();
   }
 });
@@ -827,6 +836,7 @@ app.addEventListener('click', (e) => {
   }
   const el = e.target.closest('[data-act]');
   if (!el || el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
+  if (el.dataset.act.startsWith('cm-')) { communityClick(el); return; }
   const id = el.dataset.id, f = id && findById(id);
   switch (el.dataset.act) {
     case 'home': e.preventDefault(); stopAudio(); state.screen = 'search'; render(); break;
@@ -841,7 +851,7 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'show-crate':
-      if (state.screen !== 'results' && state.screen !== 'folder') { state.screen = 'results'; render(); }
+      if (state.screen !== 'results' && state.screen !== 'folder' && state.screen !== 'community') { state.screen = 'results'; render(); }
       $('#crate') && $('#crate').scrollIntoView({ behavior: 'smooth' }); break;
     case 'grab': openGrab(id); break;
     case 'add-whole': toggleCrate(crateItemFrom(f, true)); if (state.crate.some((c) => c.findId === f.id && c.whole)) toast('✓ Added the whole file to your crate'); break;
@@ -891,12 +901,14 @@ app.addEventListener('input', (e) => {
   if (t.dataset.end) setSel(t.dataset.end, 'end', t.value);
   if (t.dataset.act === 'folder') state.folder = t.value;
   if (t.dataset.act === 'folder-filter') folderFilterInput(t.value);
+  if (t.dataset.act && t.dataset.act.startsWith('cm-')) communityInput(t);
   if (t.name === 'q') state.query = t.value;
 });
 
 app.addEventListener('change', (e) => {
   const t = e.target, act = t.dataset.act;
   if (act && act.startsWith('stem')) stemsChange(t);
+  if (act && act.startsWith('cm-')) communityChange(t);
   if (act === 'speech') { state.speech = t.checked; if (state.screen === 'results' && state.query.trim()) dig(); else render(); }
   if (act === 'source') { state.sourceOn[t.dataset.id] = t.checked; render(); }
   if (act === 'format') state.format = t.value;
