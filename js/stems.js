@@ -167,8 +167,8 @@ function stemSpace(how) {
 
 // ---------- Exporting ----------
 // Stems become crate items: the same filenames as the section, tagged with the stem.
-function stemItems(job) {
-  return job.stems.filter((s) => s.keep).map((s) => Object.assign({}, job.item, {
+function stemItems(job, stemName) {
+  return job.stems.filter((s) => stemName == null ? s.keep : s.name === stemName).map((s) => Object.assign({}, job.item, {
     key: job.item.key + '|stem:' + s.name + '|' + job.model,
     stem: s.name, stemModel: modelLabel(job.model), sectionWhole: job.item.whole,
     track: { name: s.name + '.wav', title: s.name, url: s.url, mime: 'audio/wav', size: null, duration: job.item.end - job.item.start },
@@ -225,6 +225,12 @@ case 'stem-export-all': {
       state.crate.push(...items);
       render();
       toast('✓ Added ' + items.length + ' stem' + (items.length > 1 ? 's' : '') + ' to your crate');
+      break;
+    }
+    case 'stem-slicelab': {
+      if (!s) break;
+      const item = stemItems(job, s.name)[0];
+      if (item) openInSliceLab(item, job.item);
       break;
     }
     case 'stem-live': (async () => { for (const it of stemItems(job)) await sendToLive(it); })(); break;
@@ -317,6 +323,7 @@ function stemJobCard(job) {
           <span class="stemname">${esc(STEM_LABEL[s.name] || s.name)}${s.rms <= QUIET_DB ? ' <span class="muted small">almost silent</span>' : ''}</span>
           <div class="stemmini" data-act="stem-seek" data-job="${k}" data-stem="${esc(s.name)}" title="Click to play from here">
             <canvas data-stemmini="${id}" aria-hidden="true"></canvas><div class="miniprog" data-stemprog="${id}"></div></div>
+          ${saveTo.sliceLab ? `<button class="secondary" data-act="stem-slicelab" data-job="${k}" data-stem="${esc(s.name)}">${sliceLabActionLabel()}</button>` : ''}
         </div>`;
       }).join('')}</div>
       <div class="buttons">

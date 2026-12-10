@@ -258,16 +258,19 @@ function runAnalysis(f) {
   if (!f || state.openId !== f.id || !state.sel[f.id]) return;
   const t = trackOf(f), wave = t && waveIfReady(t), s = state.sel[f.id];
   if (!wave) { analysisOf[f.id] = { msg: 'Key and BPM appear once the waveform has loaded.' }; return showAnalysis(f); }
+  analysisOf[f.id] = analyseSelection(t, wave, s.start, s.end);
+  showAnalysis(f);
+}
+function analyseSelection(t, wave, start, end) {
   const R = WAVE_RATE, dur = wave.duration;
   const slice = (a, b) => wave.data.subarray(Math.floor(a * R), Math.floor(b * R));
-  const [ka, kb, keyScope] = around(s.start, s.end, 3, dur);
-  const [ta, tb, tempoScope] = around(s.start, s.end, 8, Math.min(dur, s.start + 3600));
+  const [ka, kb, keyScope] = around(start, end, 3, dur);
+  const [ta, tb, tempoScope] = around(start, end, 8, Math.min(dur, start + 3600));
   const tempoRange = tb - ta > 60 ? [ta, ta + 60] : [ta, tb]; // a minute is plenty for tempo
   const kk = t.url + '|k|' + ka.toFixed(2) + '-' + kb.toFixed(2), tk = t.url + '|t|' + tempoRange[0].toFixed(2) + '-' + tempoRange[1].toFixed(2);
   if (!analysisCache.has(kk)) analysisCache.set(kk, CrateAnalysis.detectKey(slice(ka, kb), R));
   if (!analysisCache.has(tk)) analysisCache.set(tk, CrateAnalysis.detectTempo(slice(tempoRange[0], tempoRange[1]), R));
-  analysisOf[f.id] = { key: analysisCache.get(kk), tempo: analysisCache.get(tk), keyScope, tempoScope };
-  showAnalysis(f);
+  return { key: analysisCache.get(kk), tempo: analysisCache.get(tk), keyScope, tempoScope };
 }
 function showAnalysis(f) {
   const el = document.querySelector(`[data-analysis="${CSS.escape(f.id)}"]`);
@@ -578,6 +581,7 @@ function grabPanel(f) {
       <button class="secondary" data-act="play-end" data-id="${id}">${ICON.play} Play end</button>
       <button class="secondary" data-act="stop" data-id="${id}">Stop</button>
       <button class="secondary push" data-act="separate" data-id="${id}" title="Split this section into vocals, drums, bass and the rest, with mix[flow]">Separate stems</button>
+      ${saveTo.sliceLab ? `<button class="${saveTo.sliceLabDig ? 'primary' : 'secondary'}" data-act="slicelab-section" data-id="${id}">${sliceLabActionLabel()}</button>` : ''}
       ${state.live ? `<button class="secondary" data-act="live-section" data-id="${id}">Send to ${dawName()}</button>` : ''}
       <button class="secondary" data-act="export-one" data-id="${id}">Export section</button>
       ${f.local ? `<button class="secondary" data-act="add-whole" data-id="${id}">${state.crate.some((c) => c.findId === f.id && c.whole) ? '✓ Whole file in crate' : 'Add whole file'}</button>` : ''}
@@ -660,6 +664,53 @@ async function sendToLive(item, i) {
     return false;
   }
 }
+const sliceLabActionLabel = () => saveTo.sliceLabDig ? 'Send to Edit' : 'Open in SliceLab';
+let sendingToSliceLab = false;
+async function openInSliceLab(item, source = item) {
+  if (sendingToSliceLab) return;
+  sendingToSliceLab = true;
+  toast('Preparing “' + item.title + '” for SliceLab…');
+  try {
+    const { wav, approximate } = await renderSection(item, FORMATS.wav48);
+    const sourceWave = waveIfReady(source.track);
+    let analysis;
+    if (sourceWave) {
+      analysis = analyseSelection(source.track, sourceWave, source.start, source.end || sourceWave.duration);
+    } else {
+      const buffer = await new OfflineAudioContext(1, 1, WAVE_RATE).decodeAudioData(await wav.arrayBuffer());
+      const data = mixToMono(buffer);
+      analysis = {
+        key: CrateAnalysis.detectKey(data.subarray(0, WAVE_RATE * 60), WAVE_RATE),
+        tempo: CrateAnalysis.detectTempo(data.subarray(0, WAVE_RATE * 60), WAVE_RATE)
+      };
+    }
+    const { key, tempo } = analysis;
+    const credit = creditsText([item], '')
+      + (key ? '\nDetected source key: ' + key.tonic + ' ' + scaleName(key.scale) : '')
+      + (tempo && tempo.confidence !== 'low' ? '\nDetected source BPM: ' + tempo.bpm : '');
+    const stemLabel = item.stem ? ' [' + item.stem + ']' : '';
+    const trimmed = item.stem ? !item.sectionWhole : !item.whole;
+    const range = saveTo.sliceLabDig && trimmed ? ' (' + clockMs(item.start) + '–' + clockMs(item.end) + ')' : '';
+    const metadata = {
+      version: 1,
+      title: item.title.slice(0, 300 - stemLabel.length - range.length) + stemLabel + range,
+      bpm: tempo && tempo.confidence !== 'low' ? tempo.bpm : 0,
+      key: key ? key.key : '',
+      credit: credit.slice(0, 3500)
+    };
+    const result = await helperPost('slicelab', null, new Blob([JSON.stringify(metadata), '\n', wav]));
+    if (!result.ok) throw new Error(result.says || 'The transfer did not complete.');
+    if (saveTo.sliceLabDig) { stopAudio(); stemStop(); }
+    toast((saveTo.sliceLabDig ? 'Loading onto the pads…'
+      : 'Sent to SliceLab. If it isn’t open yet, choose Crate-Digger → Receive Sample on the Edit page.')
+      + (approximate ? ' The source required approximate trimming.' : ''), 6500);
+  } catch (e) {
+    toast('Couldn’t send to SliceLab: ' + e.message, 6500);
+  } finally {
+    sendingToSliceLab = false;
+  }
+}
+
 async function sendAllToLive() {
   const items = state.crate.slice();
   let ok = 0;
@@ -856,6 +907,7 @@ app.addEventListener('click', (e) => {
     case 'grab': openGrab(id); break;
     case 'add-whole': toggleCrate(crateItemFrom(f, true)); if (state.crate.some((c) => c.findId === f.id && c.whole)) toast('✓ Added the whole file to your crate'); break;
     case 'add-section': addSection(crateItemFrom(f, false)); break;
+    case 'slicelab-section': if (f && state.sel[f.id]) openInSliceLab(crateItemFrom(f, false)); break;
     case 'live-section': sendToLive(crateItemFrom(f, false)); break;
     case 'live-whole': sendToLive(crateItemFrom(f, true)); break;
     case 'live-all': sendAllToLive(); break;

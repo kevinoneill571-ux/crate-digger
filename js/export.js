@@ -88,9 +88,12 @@ function creditsText(items, query) {
 // Chrome can still save into a folder you pick (remembered until you close the page), and
 // any other browser puts the WAVs in Downloads.
 const canPickFolder = () => typeof window.showDirectoryPicker === 'function';
-const saveTo = { helper: false, path: null, name: null, handle: null };
+const saveTo = { helper: false, sliceLab: false, sliceLabDig: false, path: null, name: null, handle: null };
 fetch('/api/export/status').then((r) => (r.ok ? r.json() : null)).then((j) => {
-  if (j && j.ok) Object.assign(saveTo, { helper: true, path: j.folder || null, name: j.name || null });
+  if (j && j.ok) {
+    Object.assign(saveTo, { helper: true, sliceLab: j.sliceLab === true, sliceLabDig: j.sliceLabDig === true, path: j.folder || null, name: j.name || null });
+    if (saveTo.sliceLab && typeof render === 'function') render();
+  }
 }).catch(() => {});
 const canChooseFolder = () => saveTo.helper || canPickFolder();
 const hasFolder = () => (saveTo.helper ? !!saveTo.path : !!saveTo.handle);

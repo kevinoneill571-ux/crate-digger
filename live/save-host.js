@@ -18,6 +18,31 @@ const SETTINGS_DIR = path.join(os.homedir(), 'Library/Application Support/Crate-
 const SETTINGS = path.join(SETTINGS_DIR, 'settings.json');
 const MUSIC = path.join(os.homedir(), 'Music');
 
+function queueSliceLab(body, root) {
+  const newline = body.indexOf(10);
+  if (newline < 0 || newline > 16384) throw new Error('Invalid SliceLab transfer metadata.');
+  const metadata = JSON.parse(body.toString('utf8', 0, newline));
+  const wav = body.subarray(newline + 1);
+  if (!metadata || metadata.version !== 1 || typeof metadata.title !== 'string' || !metadata.title.trim()
+      || typeof metadata.credit !== 'string' || wav.length < 44
+      || wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE')
+    throw new Error('Invalid SliceLab transfer.');
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const pending = path.join(root, 'pending');
+  if (fs.existsSync(pending)) throw new Error('A sample is waiting. Receive it in SliceLab before sending another.');
+  const staging = fs.mkdtempSync(path.join(root, 'writing-'));
+  try {
+    fs.writeFileSync(path.join(staging, 'sample.wav'), wav);
+    fs.writeFileSync(path.join(staging, 'sample.json'), JSON.stringify(metadata));
+    fs.renameSync(staging, pending);
+  } catch (e) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    if (e.code === 'ENOTEMPTY' || e.code === 'EEXIST')
+      throw new Error('A sample is waiting. Receive it in SliceLab before sending another.');
+    throw e;
+  }
+}
+
 function readSettings() { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')) || {}; } catch (e) { return {}; } }
 function writeSettings(patch) {
   fs.mkdirSync(SETTINGS_DIR, { recursive: true });
@@ -48,7 +73,8 @@ function osascriptChoose(start, prompt) {
 }
 
 // chooseFolder(startPath) -> the folder picked, or null. The Mac app passes its own window.
-function makeSaver(chooseFolder = osascriptChoose) {
+function makeSaver(chooseFolder = osascriptChoose, digFolder = null) {
+  const sliceLabFolder = digFolder || path.join(SETTINGS_DIR, 'SliceLab');
   const tokens = new Map();
   const grant = (dir) => {
     const token = crypto.randomBytes(12).toString('hex');
@@ -68,8 +94,12 @@ function makeSaver(chooseFolder = osascriptChoose) {
   }
   async function handle(method, pathname, query, readBody) {
     try {
-      if (pathname === '/api/export/status') { const f = lastFolder(); return { status: 200, json: { ok: true, folder: f, name: f ? path.basename(f) : null } }; }
+      if (pathname === '/api/export/status') { const f = lastFolder(); return { status: 200, json: { ok: true, folder: f, name: f ? path.basename(f) : null, sliceLab: true, sliceLabDig: Boolean(digFolder) } }; }
       if (method !== 'POST') return null;
+      if (pathname === '/api/export/slicelab') {
+        queueSliceLab(await readBody(), sliceLabFolder);
+        return { status: 200, json: { ok: true } };
+      }
       if (pathname === '/api/export/choose') {
         const dir = await chooseFolder(lastFolder() || MUSIC);
         if (!dir) return { status: 200, json: { cancelled: true } };

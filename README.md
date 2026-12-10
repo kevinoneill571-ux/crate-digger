@@ -50,6 +50,12 @@ Crate-Digger also runs as a Max for Live audio effect, so you can dig without le
    You choose between the two in the crate column.
 5. Sent files are saved in **Music › Crate-Digger › Sent to Live**, in a folder named after your search. Use **File › Collect All and Save** in Live to copy them into your project.
 
+To send one trimmed selection or one separated stem to **SliceLab**, click **Open in SliceLab**.
+On SliceLab's Edit page, choose **Crate-Digger → Receive Sample**. Choose this before sending
+to receive the sample automatically in that instance. The transfer includes the WAV, detected
+BPM and key when available, and source credit. This works in the Max for Live device, VST3/AU,
+and the Mac app.
+
 You need Live 12.0.5 or newer: older versions can't make clips from a device. Use one Crate-Digger device per Set. Max's window for the device is **Max Console**: if something goes wrong, the messages show up there.
 
 ## As a VST3 or Audio Unit plugin (any DAW)

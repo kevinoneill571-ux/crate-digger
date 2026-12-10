@@ -237,6 +237,7 @@ canvas.wave { display: block; width: 100%; height: 100%; cursor: crosshair; }
 .stemrow:last-child { border-bottom: 0; }
 .stemrow.off .stemname, .stemrow.off .stemmini { opacity: .45; }
 .stemrow .check { margin: 0; }
+.stemrow [data-act="stem-slicelab"] { flex: none; white-space: nowrap; }
 .stemname { flex: 0 0 190px; font-weight: 600; font-size: 14px; }
 .stemmini { position: relative; flex: 1 1 auto; height: 40px; cursor: pointer; }
 .stemmini canvas { display: block; width: 100%; height: 100%; }

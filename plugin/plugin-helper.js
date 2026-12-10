@@ -16,7 +16,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const stems = require('./stems-host.js');
-const saving = require('./save-host.js').makeSaver();
+// SliceLab starts its own helper with a private transfer directory.
+const digFolder = process.argv[3] || null;
+const saving = require('./save-host.js').makeSaver(undefined, digFolder);
 const folderHost = require('./folders-host.js');
 const folders = folderHost.makeFolders(); // your sample folders in the sidebar
 
@@ -117,8 +119,8 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (url.pathname === '/api/live') return send(res, 200, { live: true, host: 'plugin', folder: SAVE_ROOT });
-  if (url.pathname === '/api/send' && req.method === 'POST') {
+  if (url.pathname === '/api/live') return send(res, 200, digFolder ? { live: false } : { live: true, host: 'plugin', folder: SAVE_ROOT });
+  if (!digFolder && url.pathname === '/api/send' && req.method === 'POST') {
     return handleSend(req, res, url).catch((e) => send(res, 500, { ok: false, message: e.message || String(e) }));
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'No', 'text/plain');
@@ -128,7 +130,13 @@ const server = http.createServer((req, res) => {
 function quit() { try { stems.stopAll(); } catch (e) { /* nothing running */ } process.exit(0); }
 
 server.listen(0, '127.0.0.1', () => {
-  process.stdout.write('READY ' + server.address().port + '\n');
+  const port = String(server.address().port);
+  if (digFolder) {
+    const ready = path.join(digFolder, 'ready');
+    fs.writeFileSync(ready + '.tmp', port);
+    fs.renameSync(ready + '.tmp', ready);
+  }
+  process.stdout.write('READY ' + port + '\n');
 });
 server.on('error', (e) => { process.stdout.write('ERROR ' + e.message + '\n'); process.exit(1); });
 
